@@ -322,3 +322,34 @@ test('a repairable opening stays visible for critique without passing the techni
     return true;
   });
 });
+
+test('colour studies compare the same frame, leave compact views intact and stay outside voting',t=>{
+  const dir=workspace(t);
+  const html=start+study('a','East')+study('b','North');
+  const normal=render(dir,'heroes',html);
+  const alt=render(dir,'heroes',html+'<style media="not all" data-palette="a">header{background:#ffde40;color:#141418}</style>');
+  assert.deepEqual(Object.keys(alt.colourStudies).sort(),['a-d','a-m']);
+  for (const [k,v] of Object.entries(alt.colourStudies)) {
+    const board='concept-a'+(k==='a-m'?'-mobile':'');
+    const folder=dirname(alt.artboards[board].png);
+    assert.deepEqual(size(join(folder,v.sample)),[v.width,v.height]);
+    assert.ok(size(join(folder,v.file))[1]>500);
+    assert.equal(v.changedLayout,false);
+    assert.equal(v.identical,false);
+    assert.equal(normal.artboards[board].sha256,alt.artboards[board].sha256);
+    assert.equal(normal.compact[k].sha256,alt.compact[k].sha256);
+  }
+  assert.equal(alt.pairs.length,2);
+  assert.equal(normal.colourStudies,undefined);
+  assert.deepEqual(Object.keys(alt.critiqueKey),['01','02']);
+});
+
+test('colour comparisons flag reflow or no visual change without rejecting the opening',t=>{
+  const doc=start+study('a','East')+study('b','North')+
+    '<style media="not all" data-palette="a">@media(min-width:800px){h1{padding-top:18px}}</style>';
+  const result=render(workspace(t),'heroes',doc);
+  assert.ok(result.colourStudies['a-d'].changedLayout);
+  assert.ok(result.colourStudies['a-m'].identical);
+  assert.match(result.reviewNotes.join(),/layout moved/);
+  assert.match(result.reviewNotes.join(),/no visible colour change/);
+});

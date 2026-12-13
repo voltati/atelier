@@ -46,7 +46,7 @@ export async function overview(page, path) {
 export async function sheet(browser, dir, file, rows, columns, scale, continuations = false) {
   const items = rows.map(row => {
     const mime = row.file.endsWith('.jpg') ? 'jpeg' : 'png';
-    return { label:row.label, fold:row.viewportHeight, width:Math.max(1,Math.round(row.width * scale)),
+    return { label:row.label, mono:!!row.mono, fold:row.viewportHeight, width:Math.max(1,Math.round(row.width * scale)),
       src:'data:image/' + mime + ';base64,' + readFileSync(join(dir,row.file)).toString('base64') };
   });
   const page = await browser.newPage({viewport:{width:1600,height:1000}});
@@ -64,6 +64,7 @@ export async function sheet(browser, dir, file, rows, columns, scale, continuati
         title.textContent=item.label;
         image.src=item.src;
         image.width=item.width;
+        if (item.mono) image.style.filter='grayscale(1)';
         const crop=document.createElement('div');
         crop.style.overflow='hidden';
         crop.append(image);

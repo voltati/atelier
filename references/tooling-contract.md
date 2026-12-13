@@ -104,6 +104,21 @@ Use local files, fluid CSS and stable representative states. Avoid fixed-height 
 
 `page-pair.png` shows the full strips at equal CSS scale. `focus-pairs.png` compares the marked areas in real viewports. Inspect `NAME-m.png`, `NAME-d.png` and their `-focus.png` frames at reading size. `redlines.json` records heights, offsets, hashes and paths. For `directions.html` it also records the six openings under `artboards` and the page measurements under `studies`. `continuations.png` removes the opening viewport when any page continues below it. A blank column means the entire page fitted.
 
+### Colour study
+
+In `heroes.html`, add a dormant style after your normal styles for the contender you want to test. Match `data-palette` to the article name. A single block can change the ground, type and individual illustrated details at both widths. These illustrative selectors assume the page uses the corresponding variables. Use your own artwork and colours.
+
+```html
+<style data-palette="a" media="not all">
+  [data-sequence="a"] { --ground: #10193a; --ink: #fff3af; --signal: #ff7445; }
+  [data-sequence="a"] .mark { fill: var(--signal); }
+</style>
+```
+
+Run the usual hero board command. Open `colour-a-m.png` and `colour-a-d.png`. The top row places the original beside the alternate and the lower row shows both in greyscale. For B or C substitute that letter. The separate `a-m-alternate.png` and `a-d-alternate.png` keep full size. The test only runs on actively rendered screens, never on a held copy. Compare crop and shape yourself. The renderer flags changed boxes and identical captures as review notes. Neither colour nor greyscale decides the winner.
+
+Promote the chosen colours into the real styles and render the normal and short openings again. Only that regular render enters the anonymous concept comparisons and live QA. The [kite example](kite/heroes.html) includes a working alternative.
+
 ## First look
 
 Open `pairs/phone-1.png` and continue through the phone matches, then the desktop matches. Each image puts two candidates side by side at equal scale with anonymous numbers. Three directions produce three matches per screen. Each appears once on the left and once on the right. Two directions produce one match per screen. The sides switch between devices. The numbers stay consistent inside one run.

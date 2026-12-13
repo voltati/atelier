@@ -2,6 +2,10 @@
 
 An agent skill for designing responsive static websites. Start with the actual words and materials. Draw small scenes, develop three directions and judge the phone and desktop openings independently. Repair the most promising idea, test it against a rival and give the rest of the page its own critique. Compare the chosen opening with the working site.
 
+## What changed in 1.3
+
+Keep the detail that made the sketch distinctive as you change screen size. A wide design can rely on one striking subject or empty space. Try a second palette on the same drawing and compare both versions in colour and greyscale. The [colour study](references/tooling-contract.md#colour-study) keeps these experiments separate from the blind composition vote.
+
 ## Install
 
 From your project root, install in the project’s skill directory. Keep the site source in a separate folder.
@@ -26,7 +30,7 @@ node scripts/render-board.mjs references/kite/roughs.html --out "$proofs"
 node scripts/render-board.mjs references/kite/heroes.html --out "$proofs"
 ```
 
-Open `roughs.png` first. In the second run folder choose between the two pictures in `pairs/phone-1.png`. Then open `pairs/desktop-1.png` and decide again. See `short-comparison.png` for the compact versions. Which composition would you remember? Which reads faster on a phone? The [critique guide](references/concept-critique.md) explains the edit and the compromise.
+Open `roughs.png` first. In the second run folder choose between the two pictures in `pairs/phone-1.png`. Then open `pairs/desktop-1.png` and decide again. See `short-comparison.png` for the compact versions. In `colour-a-m.png` and `colour-a-d.png` compare the two treatments of the same kite. Which composition would you remember? Which reads faster on a phone? The [critique guide](references/concept-critique.md) explains the edit and the compromise.
 
 For a fresh critique, give the reviewer only `pairs/` and the full-size numbered images under `critique/` in the comparison folder. They keep related views together and hide the source labels until you look up the key in `redlines.json`.
 

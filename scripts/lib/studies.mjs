@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { copyFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { interfaceDetails } from './interface-details.mjs';
+import { colourStudy } from './colour-study.mjs';
 import { firstScreen } from './first-screen.mjs';
 import { assertViewport } from './evidence.mjs';
 import { overview, pairedSheet, sheet } from './sequence.mjs';
@@ -81,6 +82,7 @@ export async function renderStudies({browser,open,waitAssets,names,outDir,redlin
         console.log('Rendered '+opening+' '+width+'x'+height+' -> '+png);
       }
       if (heroes) {
+        await colourStudy({browser,page:p,root,name,key,dir:outDir,redlines,note,waitAssets});
         // A live resize reveals an accidental cut at the first fold.
         // Keep these early optical prompts separate from the final viewport tests.
         const small=mobile ? {width:320,height:568} : {width:1280,height:720};

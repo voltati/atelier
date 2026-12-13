@@ -21,11 +21,9 @@ Prefer the memorable, convincing image once the action is clear. No reward for a
 
 ## Challenge the weaker screen
 
-Even if the same idea wins twice, look for the format that could still surprise you. Mask the centre of the desktop and then its sides. On the phone, look at the first and last thing to leave the frame. What use does each picture make of its shape? When one screen carries the pair, put the favourite in `a` and use the [single-screen study](tooling-contract.md#responsive-page-studies) for `c`. Start from the chosen picture and change what is happening **between** its elements. Rearranging a subtitle or shrinking the same subject is polish. If either picture could be rebuilt by stretching the background of the other, the experiment has not tested the idea. Compare anonymously at both heights.
+Look at the weaker screen. Is it missing a decisive scale, a visible edge, a beat of suspense or a useful action? Keep the stronger screen in `a` and use the [single-screen study](tooling-contract.md#responsive-page-studies) for `c`. Change the viewpoint, the event or the scale of the decisive detail. Compare anonymously at both heights. Neither symmetry nor the number of occupied edges earns a vote.
 
-## When different screens win
-
-Cover the other size while judging each opening. A striking desktop can hide a routine phone layout, and a phone discovery might improve the wide composition. Identify what the winner on each **does**. Keep a common premise, then solve the other shape afresh. The two compositions can tell different parts of the same story. A sign might become part of the name on the wide screen, then set up a joke that resolves just below it on the phone. Keep the identity, facts and next step consistent. Show the result beside both earlier favourites. If a repair costs the moment that made one screen exceptional, restore it. Keep the best resolved pair through the spec and live review. A polished menu or a high average cannot earn permission to weaken an opening.
+Once you have picked the picture, compare its colour treatments separately. Cover the action. Where is the accent now? Does the picture have a natural first read, even at a distance? Restore the action and follow the eye back into the work. If the new treatment competes with the subject, keep the old one. Keep these trials out of the composition vote.
 
 ## When different candidates win different questions
 

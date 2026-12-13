@@ -41,11 +41,13 @@ Design one direction from portrait first. Decide what the narrow view gets to re
 
 ## Earn the width, earn the close-up
 
-Build the wide study from the outside in. Before placing a headline, discover two things in the material that can change the meaning of each other. Put real distance between them. What crosses that interval? Try a look and what it finds, a cause and its effect, two states of one object, a word that completes an image or the difference between two real outcomes. Let tension, light, negative space or the visitor’s own action connect them. Find a place for the name and action inside the composition. Everything must still belong to one picture.
+Build out from the most precious part of the drawing. What must actually touch, cut, carry weight, cast light, interrupt a word or change in response to the visitor? Try one study in which that detail grows until it changes the layout. Try another in which the surroundings make it more powerful. Preserve the distance between the important shapes, even when one side of the picture is nearly empty.
 
-Cover the sides. Can you tell exactly the same story? A backdrop, mirrored ornament and moving a centred block a few pixels all leave the same event intact. Change the event. Give the wide candidate as much craft as the favourite. If a centred image wins on impact, keep it. A relationship may live in the space itself. Extra objects need to earn their place.
+**Challenge an interchangeable composition.** Imagine swapping this subject for one from an unrelated commission. Would the same arrangement of two equal objects framing a neat block of copy still work? If it would, remove one. Rebuild around what the survivor is doing. Try the headline as material in the picture or move it right out of the way. A compelling centred composition can win. Width creates choices about distance, scale and timing, with no reward for filling both edges.
 
-On the phone, get close enough for a gesture, a texture, a word or a change to register that could never dominate the wide frame. Which instant should the viewer arrive in? The first movement down the page can reveal what caused it. Check the still and the landing after the action.
+**Give the subject depth.** At thumbnail size, trace the important contour. Where does it disappear into something of similar value? Pull the foreground free by changing what lies behind it, the light or a precise overlap. On a deliberately flat poster-like surface, work with weight, sharp cuts and negative space. Generic shadows seldom fix a weak silhouette.
+
+On the phone, get close enough for a gesture, texture, word or state to register. If the main subject has shrunk beneath a stack of text, edit the words or change where we enter the action. Hold the best detail at 320px. Compare the first still, the next beat and the landing after the action.
 
 ## Finish the difficult centimetre
 
