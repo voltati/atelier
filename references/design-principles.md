@@ -27,6 +27,8 @@ Look at the bottom of the real viewport as carefully as the top. A striking rela
 
 Look at the quiet type next to the expressive type. A display face, handwriting, heavy body, all-caps labels and rounded controls can each look appealing in isolation. Together they can obscure the difference between a name, a caption and an action. Compare the same screen with the least informative voice removed. Check optical weight, not just computed size. Watch for a long display word packed edge to edge while the reason to act disappears below it.
 
+Carry the typographic voice into one useful later detail. Try the owner's lettering rhythm on a short label, a price, a time or the chosen item. Read the actual information at arm’s length. Use a quieter face wherever expression slows comparison. Let the biggest word and the smallest repeated label feel like decisions by the same hand.
+
 ## 3. Colour and material
 
 Start with a colour you could point to in the material. Name where the eye should land, what pulls it there and what can recede. Compare the ink against the ground, the subject against its immediate surroundings and the signal against the rest of the picture. A readable headline can coexist with a disappearing silhouette and a lifeless palette.

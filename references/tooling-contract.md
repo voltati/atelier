@@ -138,6 +138,10 @@ After a first judgment, open `phone-lineup.png` and `desktop-lineup.png` **separ
 Pass `--against <folder>` to `studio-qa.mjs` with the numbered folder of the chosen concept (for example `…/heroes-…/critique/02`), a successful spec run or a prior QA `evidence/` folder from **this** project. The tool puts `opening-review/phone.png` and `desktop.png` beside the evidence folder. Where available, it adds `short.png` and `laptop.png`. Each shows the reference and the live capture at equal CSS scale. Use these pairs in the maker's review. Give the blind reviewer only the current evidence. A missing comparison is a warning. Make the comparison manually if needed.
 
 
+## Control close-ups
+
+A successful reversible exercise can also produce `control-mouse.png`, `control-mobile.png` and `control-keyboard.png`, in drafts and full builds. The [control review](interactive-artifacts.md#inspect-the-control-in-use) uses five fixed crops of the corresponding artifact frames. The proof adds no input events or scoring thresholds. When unavailable, inspect the originals and the live control.
+
 ## Reading the live evidence
 
 A successful `manifest.json` records the technical result. `visualReview: "pending"` always means that human or agent judgment is separate. Record the verdict in `DESIGN.md` without editing generated evidence.

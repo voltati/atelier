@@ -2,7 +2,11 @@
 
 An agent skill for designing responsive static websites. Start with the actual words and materials. Draw small scenes, develop three directions and judge the phone and desktop openings independently. Repair the most promising idea, test it against a rival and give the rest of the page its own critique. Compare the chosen opening with the working site.
 
-## What changed in 1.3
+## What changed in 1.3.1
+
+Push the lettering in the strongest desktop sketch while protecting the phone composition. Try a detail from the subject as part of the layout, then remove it to judge its contribution. Compare the opening with the moment a customer gets a useful answer. For marked interactions the [control close-ups](references/interactive-artifacts.md#inspect-the-control-in-use) show the same area across five frames on desktop, touch and keyboard.
+
+## Colour studies in 1.3
 
 Keep the detail that made the sketch distinctive as you change screen size. A wide design can rely on one striking subject or empty space. Try a second palette on the same drawing and compare both versions in colour and greyscale. The [colour study](references/tooling-contract.md#colour-study) keeps these experiments separate from the blind composition vote.
 

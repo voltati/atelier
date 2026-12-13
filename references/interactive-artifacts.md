@@ -29,6 +29,15 @@ For a comparison preserve the frame and scale so only the relevant property chan
 
 On a form distinguish a prepared message from a delivered one. Show the recipient and final wording. Verify with a local intercept and cancel before submission. Where a backend is missing, provide a verified alternative or disclose the missing dependency.
 
+## Inspect the control in use
+
+Pick the control a visitor will actually use. Draw it next to its neighbours in the real page. What in the lettering, material or way the product works could make the selection feel unmistakably part of this site? Try one small response. For example, a moving baseline might settle beneath the selected word, leaving the other labels still. A quiet control can win. Remove effects that compete with the answer.
+
+- **Approach and press.** On a fine pointer, distinguish preview from commitment. On touch, give immediate feedback under the finger and keep the hit area steady. Keep keyboard focus distinct from selection. Hold the press to check it, then release and move away.
+- **Settle and correct.** Show the new value near the choice. Keep selection recognisable by shape, weight, position or a mark as well as colour. Use the appropriate native or ARIA state. Switch twice quickly, reverse, then repeat with reduced motion. The last choice must own both the visible result and the announced state. Avoid moving adjacent targets, stale values, delayed information and hover that sticks on touch.
+
+When QA exercises a reversible flow, open `control-mouse.png`, `control-mobile.png` and `control-keyboard.png` in the evidence folder. Each follows a fixed patch around the original action through before, start, mid, after and return. Check neighbouring alignment, legibility, selection and any jump. Use the corresponding full `artifact-` frames to judge the result in context. The first response is sampled after activation. Check the held press and animation timing live. Close-ups are advisory and use existing captures without replaying the action.
+
 ## When the hero is the tool
 
 Give the visitor real material to work on immediately. A controlled comparison can itself be the arresting image. Let a change to the input explain the subject in that picture. Keep the starting value, the current result and the action visually connected. When a scale moves, distinguish the default from the true zero and the selection from the available range. Compare the same words at the same size, with a meaningful difference isolated. Check the longest input as a piece of typography too. When comparing letter spacing, keep line breaks together where possible. Check ordinary words as well as an unbroken string. A single stranded letter or a second specimen shrinking independently can ruin the comparison without losing any data.

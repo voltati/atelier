@@ -353,3 +353,40 @@ test('colour comparisons flag reflow or no visual change without rejecting the o
   assert.match(result.reviewNotes.join(),/layout moved/);
   assert.match(result.reviewNotes.join(),/no visible colour change/);
 });
+
+test('control proof follows the same pixels on a 2x phone without replaying the choice', async t=>{
+  const dir=workspace(t);
+  const browser=await launch();
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true,deviceScaleFactor:2});
+  await page.setContent(`<meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>body{margin:0}button{position:absolute;top:380px;left:160px;width:70px;height:48px;background:blue;border:0}
+    button[aria-pressed=true]{background:red}output{position:absolute;top:460px;left:120px;width:150px;height:60px}</style>
+  <div data-qa-flow><button data-qa-action aria-label="Toggle" aria-pressed="false"></button>
+  <output data-artifact-target>Off</output></div>`);
+  await page.evaluate(()=>{
+    let count=0;
+    document.querySelector('button').onclick=e=>{
+      document.body.dataset.count=String(++count);
+      e.currentTarget.setAttribute('aria-pressed',String(count%2===1));
+      document.querySelector('output').textContent=count%2?'On':'Off';
+    };
+  });
+  const {exercise}=await import('./lib/interaction.mjs');
+  await exercise(page,dir,'mobile');
+  assert.equal(await page.locator('body').getAttribute('data-count'),'2');
+  const file=join(dir,'control-mobile.png');
+  assert.deepEqual(size(file),[1348,172]);
+  const colours=await page.evaluate(async src=>{
+    const im=new Image();
+    im.src=src;
+    await im.decode();
+    const canvas=document.createElement('canvas');
+    canvas.width=im.width; canvas.height=im.height;
+    const c=canvas.getContext('2d');
+    c.drawImage(im,0,0);
+    return [0,1,2,3,4].map(i=>[...c.getImageData(138+i*268,101,1,1).data].slice(0,3));
+  },'data:image/png;base64,'+readFileSync(file).toString('base64'));
+  const blue=[0,0,255],red=[255,0,0];
+  assert.deepEqual(colours,[blue,red,red,red,blue]);
+});

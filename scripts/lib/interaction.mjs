@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { lostLabel } from './interface-details.mjs';
 
 // Never scroll the result into view for the screenshot. Test what the visitor actually sees.
@@ -48,6 +49,8 @@ export async function exercise(page, dir, input, warnings = []) {
   const pixels = clip => page.screenshot({clip, scale:'css', caret:'hide'});
   // Focus can itself select an item in the bundled photo stage.
   // Capture the resting result before the first keyboard interaction.
+  const region = await action.boundingBox({timeout:500}).catch(()=>null);
+  const viewport = page.viewportSize();
   const before = await box();
   const original = before && await pixels(before);
   await frame('before');
@@ -65,5 +68,49 @@ export async function exercise(page, dir, input, warnings = []) {
   if (original ? !returned || !original.equals(await pixels(returned)) : returned || await target.isVisible())
     throw Error(input + ': result did not return to initial state');
   await frame('return');
+  try {
+    await controlStrip(page,dir,input,prefix,region,viewport);
+  } catch (error) {
+    warnings.push('Control close-up unavailable for '+input+': '+error.message);
+  }
   return frames;
+}
+
+// Compare the same physical patch of the screen through a choice. Reuse
+// the five real input frames so making this proof never clicks a second time.
+async function controlStrip(page,dir,input,prefix,rect,viewport) {
+  if (!rect || !viewport) return;
+  const w=Math.min(viewport.width,Math.max(260,Math.min(420,Math.ceil(rect.width+56))));
+  const h=Math.min(viewport.height,Math.max(126,Math.min(206,Math.ceil(rect.height+48))));
+  const x=Math.max(0,Math.min(viewport.width-w,Math.round(rect.x+(rect.width-w)/2)));
+  const y=Math.max(0,Math.min(viewport.height-h,Math.round(rect.y+(rect.height-h)/2)));
+  const names=['before','start','mid','after','return'];
+  const images=names.map(name=>{
+    const file=prefix+'artifact-'+name+'.png';
+    return {name,src:'data:image/png;base64,'+readFileSync(join(dir,file)).toString('base64')};
+  });
+  const proof=await page.context().browser().newPage({
+    viewport:{width:5*(w+8)+8,height:h+46},deviceScaleFactor:1
+  });
+  try {
+    await proof.evaluate(async ({images,viewport,w,h,x,y,input})=>{
+      document.body.style.cssText='display:flex;gap:8px;margin:8px;background:#ededed;color:#171717;font:14px sans-serif';
+      await Promise.all(images.map(async ({name,src})=>{
+        const column=document.createElement('div'), label=document.createElement('div');
+        label.style.height='30px';
+        label.textContent=input+' / '+name;
+        const crop=document.createElement('div'), image=new Image();
+        crop.style.cssText='overflow:hidden;position:relative;width:'+w+'px;height:'+h+'px';
+        image.style.cssText='position:absolute;left:-'+x+'px;top:-'+y+'px;width:'+viewport.width+'px';
+        image.src=src;
+        crop.append(image);
+        column.append(label,crop);
+        document.body.append(column);
+        await image.decode();
+      }));
+    },{images,viewport,w,h,x,y,input});
+    const file='control-'+input+'.png';
+    await proof.screenshot({path:join(dir,file)});
+    return file;
+  } finally { await proof.close(); }
 }

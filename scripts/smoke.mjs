@@ -40,6 +40,8 @@ try {
   for (const [phase, flow] of [['qa',false],['build',true]]) {
     const read = name => JSON.parse(readFileSync(join(dir,'.qa',phase+'-latest','evidence',name)));
     const manifest=read('manifest.json'), metrics=read('metrics.json');
+    for (const input of ['mouse','mobile','keyboard'])
+      assert.equal(manifest.files.includes('control-'+input+'.png'),flow);
     assert.equal(manifest.passed,true);
     assert.equal(manifest.visualReview,'pending');
     assert.equal(manifest.overviewMode,'reduced-motion');

@@ -25,6 +25,12 @@ Look at the weaker screen. Is it missing a decisive scale, a visible edge, a bea
 
 Once you have picked the picture, compare its colour treatments separately. Cover the action. Where is the accent now? Does the picture have a natural first read, even at a distance? Restore the action and follow the eye back into the work. If the new treatment competes with the subject, keep the old one. Keep these trials out of the composition vote.
 
+## Would the client choose it?
+
+After the picture vote, put each finalist’s opening beside the actual answer, product, visit or completed choice. Imagine presenting those two frames without a pitch. What is recognisably theirs? Why would someone want to visit, try, read or buy? Which concrete obstacle has gone away? A beautiful image can earn attention while a generic answer loses trust. A useful answer may deserve a more exciting entrance.
+
+Name the stronger desktop, phone and complete visit separately, allowing ties. Then choose the proposal you would show first and cite a visible reason. Record a detail worth rescuing from the other version. Test it alone on the winner. If it weakens the strongest screen, undo that change. For personal or public-service work judge the intended audience’s reason to care. Never claim higher conversion from a visual preference.
+
 ## When different candidates win different questions
 
 An opening can win as an image while losing as a first step. Look for the key relationship in each. For instance, one has a photograph where a real landmark completes the lettering. The other shows a simple choice that would save the visitor a trip. What happens if you redraw the photograph around the choice? Retain the landmark and enough context to recognise it. Reconsider how much space the name deserves. Changing the hierarchy may have a larger effect than cropping harder.

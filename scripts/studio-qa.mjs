@@ -710,6 +710,10 @@ const required = [...extraScreens.map(([name])=>name), 'landscape','page-pair','
 const sequences = Object.values(g4.metrics.sequences).flatMap(s=>[s.contact,...s.frames.map(f=>f.file)]);
 const files = [...required.map(n=>n+'.png'),...sequences,'metrics.json'];
 if (g4.metrics.continuations) files.push(g4.metrics.continuations);
+for (const input of ['mouse','mobile','keyboard']) {
+  const name='control-'+input+'.png';
+  if (existsSync(join(evidenceDir,name))) files.push(name);
+}
 const manifest = {
   files, build, isDraft, skill:workflow, passed:!failed, modifiedOverviews:[],
   overviewMode:'reduced-motion', visualReview:'pending'

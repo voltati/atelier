@@ -49,6 +49,12 @@ Build out from the most precious part of the drawing. What must actually touch, 
 
 On the phone, get close enough for a gesture, texture, word or state to register. If the main subject has shrunk beneath a stack of text, edit the words or change where we enter the action. Hold the best detail at 320px. Compare the first still, the next beat and the landing after the action.
 
+## Lettering and edges
+
+Test the strongest opening twice at desktop width. In one version let the actual name set the proportions of the image. In the other let a telling feature of the subject determine the line break, a gap between letters or where the type ends. Keep the words and offer fixed. Try this in the existing studies. A change of font alone rarely changes the relationship. Cover the image. Does the spacing still read as deliberate? Restore it and check the smallest counter, awkward pair and outer contour at 1280 and 1440. Compare with the untouched phone before carrying anything across.
+
+Look at a physical edge, a rhythm in the process or a mark already present in the work. Could it set the shape of the opening, lead the eye into the subject or explain how a control moves? Try it in one place. Turn it off. If the route through the picture, recognition and mood are unchanged, leave it out. If a losing sketch had the best edge, transplant **only that decision** and inspect the join at both widths. Preserve a clear area around the name. Never manufacture a logo or repeat the motif as filler.
+
 ## Finish the difficult centimetre
 
 Before committing, open the key passage at reading size and push just that relationship further. For lettering, change individual spacing or the shape of one line. For a photograph, try the instant a silhouette crosses the words against one where light separates them. For illustration, make the physical cues agree. Where is the weight, what occludes what and where does the light fall? For a tool, change a real input and follow the result. Inspect the edges, the focal point and what happens just outside the crop.

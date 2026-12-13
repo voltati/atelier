@@ -18,6 +18,10 @@ Separate **distinctive** from **competent**. What would someone draw from memory
 
 A quiet passage may be essential for reading. A plain list can be excellent. Judge whether each decision helps the visitor see, understand or do something. Give no credit for checking boxes, sheer quantity, saturated colour, exaggerated type or animation count.
 
+## Which proposal deserves to be shown?
+
+Give separate judgments for the desktop opening, the phone opening and the complete visit. If comparing proposals, allow ties and state an overall choice independently. Cite a visible reason to trust or want the offer, a useful answer someone gets and the detail you would protect. Identify any ornament the composition could lose without cost. When present, compare `control-mouse.png`, `control-mobile.png` and `control-keyboard.png` with the full interaction frames. Does the response feel authored and leave the selected value unmistakable? Treat this as evidence for the existing axes. Keep sales predictions out of the verdict.
+
 ## Verdict
 
 For a draft, cite the most memorable frame, the weakest later frame and its effect on the visitor. State the single highest-impact change to test and the quality to protect. Return a failed premise, weak continuation, obstructed task or visibly rough craft to the relevant stage. Inspect the result of the edit before calling the design ready. Do not invent a defect when the evidence supports keeping the original.
