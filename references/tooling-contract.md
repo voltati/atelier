@@ -1,6 +1,6 @@
 # Running Atelier
 
-Use Node 22+, Python 3 and Chromium. Run `npm ci` in the skill folder once. Set `CHROME` to a Chromium executable or run `npm run browser` there. Photo tools also need Pillow (`requirements.txt`). Packaging uses util-linux `flock` for locking, available on Linux and WSL. Run these commands on trusted local work. Adapt example filenames and arguments to the brief.
+Use Node 22+, Python 3 and Chromium. Run `npm ci` in the skill folder once. The helper in `scripts/lib/pw.mjs` can launch a system Chromium for your own studies too. Set `CHROME` to a Chromium executable or run `npm run browser` there. Photo tools also need Pillow (`requirements.txt`). Packaging uses util-linux `flock` for locking, available on Linux and WSL. Run these commands on trusted local work. Adapt example filenames and arguments to the brief.
 
 ```bash
 A=/absolute/path/to/atelier
@@ -15,7 +15,10 @@ node "$T/font.mjs" google "Instrument Sans" 400,700 --dir "$S/fonts"
 node "$T/inspect-ref.mjs" --out "$S/_work/refs" https://example.org
 
 # Render at the corresponding stage
+node "$T/render-board.mjs" "$S/_work/roughs.html"
 node "$T/render-board.mjs" "$S/_work/sketchboard.html"
+node "$T/render-board.mjs" "$S/_work/heroes.html"
+node "$T/render-board.mjs" "$S/_work/sequence.html"
 node "$T/render-board.mjs" "$S/_work/spec-board.html"
 
 # Only for projects within an identified collection
@@ -35,7 +38,11 @@ node "$T/studio-qa.mjs" --dir "$S" --build
 
 The ledger compares exact recorded design choices in sibling folders and common CSS declarations. It reads no portfolio unless invoked. History is optional and advisory. The font helper supports Google Fonts Latin subsets (`--ext` for Latin Extended) and Fontshare slugs. Use local files with verified glyph coverage and embedding rights for other scripts. Use `inspect-ref` only for a specific question on an accessible page. Keep references private. Never ship copied artwork or fonts from reference pages.
 
-## Board starter and QA evidence
+## First pictures
+
+`roughs.html` is a single free-form page for [hero planning](hero-planning.md). Use local assets. The renderer captures the full sheet as `roughs.png` from a 1440 × 900 viewport with reduced motion. Mix proportions, try alternative crops, draw with text or SVG and put discoveries next to each other. Use ordinary document flow so the page grows with the drawings. No required markup, approval or quality score. The manifest records the proof separately from the six opening boards. For directions and specs use the following formats.
+
+## Fixed boards and QA evidence
 
 ```html
 <!doctype html>
@@ -57,13 +64,65 @@ The ledger compares exact recorded design choices in sibling folders and common 
 </body></html>
 ```
 
-Replace the sample content. Keep boards as siblings without surrounding chrome. Each board renders alone at the origin. Both viewport and artboard dimensions must match. Put an `h1` or `[data-headline]` and a visible `[data-hero-cta]` control on every opening, including spec-hero and spec-mobile. Use an actual `h1` in production. Place `data-hero-cta` directly on the primary link or button. Only one should be visible. Mark essential first-screen details such as an event date or offer with `data-hero-detail` on their visible text elements. The checker samples word edges and flags possible occlusion for visual review. It cannot judge contrast over a photograph or every masked letter.
+For `spec-board.html` and `sketchboard.html`, replace the sample content. Keep boards as siblings without surrounding chrome. Each board renders alone at the origin. Both viewport and artboard dimensions must match. Put an `h1` or `[data-headline]` and a visible `[data-hero-cta]` control on every opening, including spec-hero and spec-mobile. Use an actual `h1` in production. Place `data-hero-cta` directly on the primary link or button. Only one should be visible. Mark essential first-screen details such as an event date or offer with `data-hero-detail` on their visible text elements. The checker samples word edges and flags possible occlusion for visual review. It cannot judge contrast over a photograph or every masked letter.
 
 On desktop, `firstScreen` checks the positions of actual headline text and the main action against large detached media on the opposite side. This blocks typical split heroes on each sketch, spec and live opening, including draft and build QA. Mark the real footprint of custom or layered artwork with `data-hero-media`. Keep the marker in production. Images, SVG, video, canvas, figures and common CSS backgrounds are detected directly. Moving the marker, changing ratios or adding a slight overlap is never a fix.
 
 The renderer also rejects byte-identical concepts. Failed runs keep diagnostic PNGs without `comparison.png` or a successful manifest. Geometry cannot certify originality or a thoughtful phone layout. Review the originals one pair at a time against the individual rejection tests before opening the comparison. Set revision per render, direction after choice. Use the new `boards/<pass>-<run>/redlines.json` only after successful exit. Verify loaded font families against the design. Desktop and mobile use 1440×900 and 390×844 CSS pixels.
 
 For reversible tasks see the [interaction guide](interactive-artifacts.md). The optional engine can be included with `<script defer src="js/engine.js"></script>`. Use site-specific scripts for custom behaviours.
+
+## Responsive page studies
+
+For the critique round use `heroes.html` with two responsive opening articles in order `a` and `b`, without the later section. An optional third study `c` is supported. Each successful run preserves its own images. The renderer makes `concept-a.png`, `concept-a-mobile.png` and corresponding pairs, `comparison.png`, plus actual 320×568 and 1280×720 views in `a-m-short.png`, `a-d-short.png` and `short-comparison.png`. The shorter sizes are optical checks at this stage. Inspect the first fold and the headline, then confirm the live result.
+
+Use `sequence.html` for three short continuations without their openings, then again for the visual edit. The optional `directions.html` compares three complete pages. The same responsive markup produces the six opening boards, the full-length strips, the strips below the first fold and the important later view. Three sibling articles in order `a`, `b`, `c` each render alone at 390×844 and 1440×900. Real CSS controls the composition. Set one visible `data-study-focus` per article at each size. Keep IDs unique across the file. Use the chosen language and replace all sample content.
+
+```html
+<!doctype html>
+<html lang="en" data-revision="1">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Page studies</title>
+<style>body{margin:0} [data-sequence]{display:flow-root}</style>
+<article data-sequence="a">
+  <h1>Name</h1>
+  <p data-hero-detail>Offer and context</p>
+  <a data-hero-cta href="#choice-a">Specific action</a>
+  <!-- Compose the approach, decision, result and closing detail -->
+  <section id="choice-a" data-study-focus>Actual content at reading size</section>
+</article>
+<!-- Add b and c with their own compositions, markers and IDs -->
+</html>
+```
+
+In `sequence.html` put one to three responsive alternatives in the same format. Use names such as `original` and `edit` for revisions. Focus on the same visitor decision or outcome in each. A study may start just before a difficult transition. Both `heroes.html` and `directions.html` check the openings. `sequence.html` permits partial studies. All modes preserve the fixed four-view `spec-board.html`.
+
+Use local files, fluid CSS and stable representative states. Avoid fixed-height wrappers, empty placeholders, mandatory JS and animations in the study. Share markup generation where practical. The early study can be rough. For a dense catalogue use actual lengths and representative long entries.
+
+`page-pair.png` shows the full strips at equal CSS scale. `focus-pairs.png` compares the marked areas in real viewports. Inspect `NAME-m.png`, `NAME-d.png` and their `-focus.png` frames at reading size. `redlines.json` records heights, offsets, hashes and paths. For `directions.html` it also records the six openings under `artboards` and the page measurements under `studies`. `continuations.png` removes the opening viewport when any page continues below it. A blank column means the entire page fitted.
+
+## First look
+
+Successful `sketchboard.html`, `heroes.html` and `directions.html` runs also give you `critique/01/phone.png` and `desktop.png` and one folder per alternative. The numbered pairs are shuffled together. For `heroes.html` the same folder includes `short.png` and `laptop.png`. A critic needs only these images and the [first-look questions](concept-critique.md#first-look). The `critiqueKey` field in `redlines.json` maps folder numbers back to the original letters. Keep the key, notes and labelled comparisons out of the first look. Read the key from the same run. It changes independently for each set.
+
+In hover and marked interaction frames, an advisory can flag a label whose solid text colour equals the surface underneath. Read the actual screenshot. The check cannot establish contrast over imagery, gradients, transparencies or layered content. Look for a disappearing word, a focus outline crossing a label, and a touch state that persists after tapping.
+
+After a first judgment, open `phone-lineup.png` and `desktop-lineup.png` **separately**. A broad desktop view can drown a bolder idea on a phone. Compare with the original PNGs at full size. `interfaceNotes` in `redlines.json` and `sequences` in live metrics can point out pill-shaped controls or labels and broad cream backgrounds. These are prompts for the [interface edit](design-principles.md#edit-out-the-defaults). Sampling visible elements and CSS paint can miss layers, masks or image colours. Verify in the picture. No rule bans a colour or shape.
+
+## Preserve an opening
+
+Pass `--against <folder>` to `studio-qa.mjs` with the numbered folder of the chosen concept (for example `…/heroes-…/critique/02`), a successful spec run or a prior QA `evidence/` folder from **this** project. The tool puts `opening-review/phone.png` and `desktop.png` beside the evidence folder. Where available, it adds `short.png` and `laptop.png`. Each shows the reference and the live capture at equal CSS scale. Use these pairs in the maker's review. Give the blind reviewer only the current evidence. A missing comparison is a warning. Make the comparison manually if needed.
+
+
+## Reading the live evidence
+
+A successful `manifest.json` records the technical result. `visualReview: "pending"` always means that human or agent judgment is separate. Record the verdict in `DESIGN.md` without editing generated evidence.
+
+- `page-pair.png` combines `m.png` and `d.png` from fresh reduced-motion contexts after a scroll through and an instant return to the origin. On longer pages `continuations.png` shows the same pair starting one viewport down. No reveal or sticky styles are overridden. A flat screenshot cannot show all states of pinned content. The `full` option in `look.mjs` uses the same overview method.
+- `m-sequence.png` and `d-sequence.png` show ordered normal-motion viewport captures from opening to ending before interactions. Numbered `m-view-NN.jpg` and `d-view-NN.jpg` are the larger originals. Capture stops at 24 views per device. On very long or changing pages inspect gaps separately with `look.mjs`. Check entrance timing, reversal and touch behaviour live.
+- `metrics.json` → `sequences` includes actual y positions, headings in view, section lengths and prompts for visual inspection. Very narrow `object-fit: cover` crops are estimates based on the image and box aspect ratios, before additional CSS zoom, masking or overlays. A long section, tight crop or action outside the tested flow is a reason to look. None is a creative score or an automatic rejection.
+- Inspect `landscape.png` at 844×390 too. A short landscape viewport may scroll to finish reading the opening. Its first-screen fit prompts are advisory. Verify clipping, overlap and the ability to reach the action in context.
 
 ## Optional engine hooks
 
@@ -97,7 +156,7 @@ The four gates cover accessibility, layout and performance, local requests and n
 | Metadata | Title outside 1–70 | Description, OG image tag |
 | Live | Overflow, collisions, broken requests, failed action or return, serious/critical axe issues | Other axe findings |
 
-Review the exit status first. A failed run preserves the previous successful `.qa/qa-latest/evidence/` or `.qa/build-latest/evidence/`. Open the PNGs listed by the current `manifest.json` and check `metrics.json`. The two full-page overviews settle reveals. Use the individual frames for fidelity.
+Review the exit status first. A failed run preserves the previous successful `.qa/qa-latest/evidence/` or `.qa/build-latest/evidence/`. Open the PNGs listed by the current `manifest.json` and check `metrics.json`. Use the individual viewport frames for fidelity.
 
 The publisher writes `dist/`. Use a dedicated source directory. Every non-excluded HTML page can ship. Keep experiments in `_work/` and never place sensitive data among runtime files. Build a local draft without flags, or supply `--preview ORIGIN` to rewrite the production origin from the canonical link or `--prod ORIGIN`. For an indexable production package use `--index --zip` instead, then repeat build QA. The ZIP is a sibling of `dist/`. Declare dynamic assets via `--assets "$S/_work/assets.json"` containing a JSON array of site-relative paths. Only unchanged owned outputs are replaced.
 
@@ -105,5 +164,5 @@ The draft `_headers` file requests `X-Robots-Tag: noindex` on hosts that support
 
 ```bash
 node "$T/check-robots.mjs" "$ORIGIN" draft  # or production
-node "$T/look.mjs" "$ORIGIN" "$S/captures" phone:390x844:0:m wide:1440x900:0 page:1440x900:full
+node "$T/look.mjs" "$ORIGIN" "$S/captures" phone:390x844:0:m wide:1440x900:0 phone-page:390x844:full:m page:1440x900:full
 ```

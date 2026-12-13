@@ -1,7 +1,8 @@
 import { join } from 'node:path';
+import { lostLabel } from './interface-details.mjs';
 
 // Never scroll the result into view for the screenshot. Test what the visitor actually sees.
-export async function exercise(page, dir, input) {
+export async function exercise(page, dir, input, warnings = []) {
   const prefix = input === 'mouse' ? '' : input + '-';
   const root = page.locator('[data-artifact], [data-qa-flow]').first();
   const target = root.locator('[data-artifact-target]').first();
@@ -39,6 +40,10 @@ export async function exercise(page, dir, input) {
   const frame = async name => {
     await page.screenshot({path:join(dir,prefix+'artifact-'+name+'.png')});
     frames[name] = Date.now();
+    if (name==='before' || name==='after' || name==='return') {
+      const label=await action.evaluateAll(lostLabel);
+      if (label) warnings.push(prefix+'artifact-'+name+'.png · “'+label+'” has the same text and background colour. Check the control in this state.');
+    }
   };
   const pixels = clip => page.screenshot({clip, scale:'css', caret:'hide'});
   // Focus can itself select an item in the bundled photo stage.

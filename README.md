@@ -1,6 +1,6 @@
 # Atelier
 
-An agent skill for designing responsive static websites. Start with the actual words and materials. Compare three desktop and phone pairs, develop four detailed views, then test the working site against the chosen design.
+An agent skill for designing responsive static websites. Start with the actual words and materials. Draw small scenes, develop three directions and judge the phone and desktop openings independently. Repair the most promising idea, test it against a rival and give the rest of the page its own critique. Compare the chosen opening with the working site.
 
 ## Install
 
@@ -16,12 +16,32 @@ npm test
 
 Use Node 22+ and Python 3. If Chromium is already installed, set `CHROME` to its executable and skip `npm run browser`. Photo utilities need `python3 -m pip install -r requirements.txt` in a virtual environment. Packaging uses `flock` on Linux or WSL. Run `npm run smoke` for a temporary full site and draft package check.
 
+## See a concept critique
+
+Run this fictional example from the skill folder. Follow the early drawings into two responsive compositions with the same title and kite.
+
+```bash
+proofs="$(mktemp -d)"
+node scripts/render-board.mjs references/kite/roughs.html --out "$proofs"
+node scripts/render-board.mjs references/kite/heroes.html --out "$proofs"
+```
+
+Open `roughs.png` first. In the second run folder open `phone-lineup.png`, `desktop-lineup.png` and `short-comparison.png`. Which composition would you remember? Which reads faster on a phone? The [critique guide](references/concept-critique.md) explains the edit and the compromise.
+
+For a fresh critique, start with the numbered images under `critique/` in the comparison folder. They keep related views together and hide the source labels until you look up the key in `redlines.json`.
+
 ## Try it
 
 > Use $atelier to design a small site for our oral history archive. Use the recordings and transcripts in this folder. Show me three phone and desktop pairs before you build.
 
 > Use $atelier in draft mode to finish the selected direction in ./site. Test the transcript switcher and give me a local preview package.
 
-The skill produces editable HTML, CSS and local assets. Its browser checks cover five viewports, keyboard and touch flows, reduced motion, accessibility and performance. A local design ledger can flag repeated choices across a collection. All such warnings are advisory. Packaging creates a local `dist/` folder. Publishing is a separate action.
+The skill produces editable HTML, CSS and local assets. It studies five primary viewport sizes and a short landscape phone, with keyboard, touch, reduced motion, accessibility and performance checks. Both draft and full work include a visual edit.
+
+A successful technical run leaves visual review pending. Open `page-pair.png` for the two complete reduced-motion pages. Use `continuations.png` when present to compare the work below the first screen. Inspect `m-sequence.png` and `d-sequence.png` for the actual scroll, then check the numbered frames at reading size.
+
+Use [`--against`](references/tooling-contract.md#preserve-an-opening) during site QA to put the chosen sketches beside live phone and desktop captures. The maker sees those comparisons separately from the evidence for a fresh critic. [Planning](references/hero-planning.md) and [the interface edit](references/design-principles.md#edit-out-the-defaults) explain how to protect a good idea from routine styling.
+
+A local design ledger can flag repeated choices across a collection. All such warnings are advisory. Packaging creates a local `dist/` folder. Publishing is a separate action.
 
 Read the [workflow](SKILL.md), [commands and markup](references/tooling-contract.md) or [review rubric](references/blind-jury-rubric.md).

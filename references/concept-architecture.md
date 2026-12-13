@@ -1,52 +1,57 @@
-# How to find a direction
+# Finding a direction
 
-## Find something worth showing
+## See something other people would overlook
 
-First look at the material without thinking about a site. Inspect the work up close, the surroundings, a moment in the process and whatever customers actually read. Separate observed facts from interpretations. Notice what another shop on the same street could never show. If the briefing is thin, admit it and use the strongest **verified** information available. Avoid giving an invented backstory to a colour, ritual or texture.
+Look closely at the actual material before deciding what kind of site this should be. What can this project show that the nearest alternative cannot? Inspect a detail at full size, a wide view, the language someone actually uses and a practical constraint. Separate observation from interpretation. Do not invent a story to justify a colour or motif.
 
-Write a small working note for each serious candidate. Keep this out of public copy.
+Find a question that makes two of those observations belong together. A fictional restorer has two photographs of the same torn and mended page. A customer needs to know whether the words survive the repair. Register both photos to the same line of type. Let the reader hold that line still as they switch between the two states. On a phone, open on a legible fragment and let the reader pull back to see the whole page. The stitch is doing useful work even if you draw no decorative stitching.
 
-| Question | Strong evidence |
-|---|---|
-| What did I see? | A specific part of an original, the exact phrase from a sign, a meaningful pattern in the inventory or schedule |
-| What matters to this visitor? | A precise uncertainty and a piece of proof which resolves it |
-| What changes in the design? | The order, proportion or relation of two elements. Identify the first, second and third things the eye will find |
-| How does it continue? | A related decision in a lower section or interaction and one different decision on a phone |
-| Where could it fail? | A real tradeoff that can be inspected in the render |
+A different creative decision can grow from the **same facts**. Lead with the surviving text at reading size and expose its fragile paper edge midway through the sentence. Close on what to photograph for an estimate, showing that same edge in context. Compare which version makes the visitor more confident. Use the reasoning, discard the styling.
 
-For example, consider a **fictional** repairer with a paired photograph of the same torn and mended page. A close crop can place the exact repair at the reading edge. The next view can let a visitor inspect that spot at the same scale before and after. On a phone, keep the line still and switch the state with a thumb. A beige background and decorative stitch border alone would say little about the repair. Use the reasoning, discard the styling.
+## Draw the image worth remembering
 
-## Generate alternatives before falling in love with a finish
+Use the [hero planning study](hero-planning.md) to move from observation to a sheet of pictures and three promising scenes. A quick test of an idea early in the process is worth more than a page of adjectives. Keep the same ambition on the phone. Plan how the opening might earn a second reading later in the visit.
 
-Do a quick low-detail pass in `_work/` with real text lengths and image proportions. Work at thumbnail size. Try changing the entry point, what is enlarged, the relationship of type to image, or when proof becomes visible. Move quickly enough to discard the obvious first solution. Keep promising alternatives in reserve until three pairs qualify. Vary the source detail where possible. One excellent source can support multiple interpretations.
+## Explore the page, including its middle
 
-- Each pair needs a distinct premise. On any two options, at least two of these should visibly differ — the first thing attended to, spatial composition, how the visitor encounters proof, the path into the next section. A colour change, new font, different menu or mirrored columns alone earns no credit.
-- At least one wildcard should risk a surprising move **in service of a fact**. Try removing the expected centrepiece, reversing the expected order, working at the subject's real scale, or making useful content the opening. The surprise may be quiet. Make it intelligible without an explanation.
-- Hold the subject, relevant context, main action and factual wording stable. Keep the most usable navigation when appropriate. Compose on phone as soon as the first desktop idea takes shape. If the idea depends on a wide panorama or hover, find its equivalent at thumb scale before proceeding.
-- Let the pace of the real place guide the volume. A lively scene deserves at least one route that commits to its energy. A precise, quiet one can live through proportion, exact spacing and excellent type. Avoid assigning a style to an entire trade.
+Start rough. Use the real words, rough crops, relative section heights and the action, with a large enough type sample to see its character. Keep the facts, main intent and usable navigation consistent. Explore a wider range than you plan to show.
+
+- Try starting from the hardest or most useful lower view and working **backwards**. What should the opening let the visitor anticipate? Is the thing people came to do more interesting than an introduction?
+- Change a relationship that has consequences. A different narrator changes the copy and reading order. An extreme shift of scale changes what can be understood. A comparison changes which details sit together. Try a risk, then check whether the point is visible without an explanation.
+- Make the directions disagree on something the visitor will experience. With colours and type neutralised, compare the entry, the order in which evidence appears, and the decision a visitor makes. If all the journeys read the same, swapping the cover is a small styling choice. Develop the alternate reading before investing in more finishes.
+- When the first attempts lean on the same trick, put it aside for one study. Enlarge an overlooked detail, remove the supposed centrepiece, or find a stronger contrast in the material. Avoid importing an entire style for a trade. A quiet idea can take a real risk.
+- Compose on the phone immediately. If the idea depends on a panorama, pointer or two simultaneous columns, discover its thumb-scale equivalent while there is still time to change direction.
 
 ## Qualify one pair at a time
 
-Look at the phone and desktop separately before seeing any competing option. A single failure rejects the pair. Keep the failed render as a diagnostic only. Replace the premise or composition, then review the new pixels. Apply this even when producing a quick demo.
+View the phone and desktop separately before seeing any competing option. A single failure rejects the pair. Keep the failed render as a diagnostic only. Replace the premise or composition, then review the new pixels. Apply this even for a quick demo.
 
 1. **Silhouette.** Ignore the actual image, name, typeface, colours, badges and effects. If the geometry is a self-contained sales pitch beside an independent visual, reject it. Shifting the ratio, reversing the sides or tilting the object leaves the same structure. A vertical sequence on a phone must preserve a distinctive relationship and make a deliberate change for that screen.
 2. **Substitution.** Replace the product with an unrelated one, then imagine the closest competitor. Which specific spatial or editorial decision breaks in each case? If changing the words and dropping in another image is enough, reject. An impressive drawing can still sit in a generic image slot.
 3. **First glance.** Identify the subject, relevant context and next action from the phone image alone. Use a fresh reviewer when available. Record their actual answers or label your own reading as a self-check. If essential information is lost, repair it and render again.
 4. **Subtraction.** Temporarily remove the loudest decoration. Can you still explain why the principal elements relate this way? Delete distractions. If only styling made the idea distinctive, recompose.
 
-For each candidate record a short verdict in `DESIGN.md` with its run and filenames, the source fact, the visible desktop relationship, the change on phone and the consequence of substitution. “Bold”, “nice typography”, “different from B” and “the client’s own product” do not establish originality.
+In `DESIGN.md` cite the actual frame, the evidence, what the eye finds first and second, the phone change and the consequence of substitution. Keep it short. “Bold”, “nice typography” and “different from B” tell the next designer too little.
 
 ## Compare the survivors
 
-Only after all three pass individually, inspect `comparison.png` as a thumbnail. Follow the first, second and third points of attention in each row. Reject a reskin on either screen even if the PNGs differ. Repeat the individual review for every replacement.
+Use the [concept critique](concept-critique.md) before choosing. Carry the ideas into three responsive `sequence.html` studies. See the [rendering instructions](tooling-contract.md#responsive-page-studies). Start just below the opening. Compare the real contents at approximate lengths. Save detail for the selected direction. Avoid filling a page just to make a strip look long.
 
-State a concrete gain and loss for each qualifying pair in the audience’s language. Recommend the strongest fit for this visitor. Keep the wildcard eligible on the same terms. Never average the three options into one compromise.
+Inspect `focus-pairs.png` first, then `page-pair.png`. For a comparison of complete pages including the openings, use `directions.html` and inspect `continuations.png` with the first viewport removed. Can you match each middle and ending to its opening by how they **work**? Look at `focus-pairs.png` without the full pages. Which useful frame would you send on its own? Does each option offer a reason to choose it? For a directory, catalogue or programme, challenge the assumed separation between the things and the index. Could the reader understand each through the other? Order, scale and adjacency can save a visitor a trip up and down the page. Shared lists, data and tested controls can stay. Recompose interchangeable storytelling. Name one gain and one loss for each qualifying pair in the audience’s language. Recommend the strongest fit. Keep the wildcard eligible. Choose the most affecting composition that also works for the visitor. Ease of implementation, a familiar convention and an eloquent explanation are poor reasons to sacrifice the best image.
 
-## Make the second screen as specific as the first
+## Make a visual edit
 
-Draw the two full-page strips before implementing. Use relative section heights, actual headings, representative crops and the contact block. Mark where the visitor receives something new and where they can stop. Check the transition across the first fold, the busiest area and the final action. An attractive opening followed by generic service cards still needs design work.
+After selection, put the actual contents into the winning strip. Find the weakest **adjacent** screens. Include entry and exit, a realistic busy state, and the last useful detail. Where does interest fall away, the wrong thing become important, or the visitor have to reconstruct a relationship?
 
-- Carry one relationship through the page, such as a recurring alignment, crop scale or typographic contrast. Let it change function in the middle and resolve in the last practical detail. Repeating a badge is rarely enough.
-- Compress comparable information. A menu or timetable benefits from stable rows, alignment and repetition. Use an intentional change of scale or density when the visitor's question changes. Cut sections that merely repeat the opening.
-- Inspect the weakest adjacent pair of sections in both strips. Look for huge blank intervals, repeated introductions, equal-weight photos or a sudden loss of character. Fix the order or edit the material before adding more devices.
-- Finish with useful, verified details in the same visual voice. The final phone screen should let a visitor complete their task without hunting for a tiny link or scrolling back up.
+Make a falsifiable prediction, change one major decision and render both versions. Set `data-study-focus` on the same decision in each. Use the same evidence, words, scale and viewport. Change how **a full frame and its neighbour** relate. A new colour, a trail of small illustrations, a different button, or an extra label in an unchanged layout is a finishing pass. Try removing a whole boundary, changing which facts are seen simultaneously or making the result itself the dominant image. Preserve the useful mechanics.
+
+For example, a seed catalogue has a grid of flowers followed by six rows of flowering months. Adding tiny flower pictures to those rows might help recognition. A stronger experiment lets the visitor see which blooms actually overlap on the same stretch of a season. Set the flowers at recognisable scale, anchor them to the dates and keep the labels aligned. Recompose around the overlap on a phone. Compare against the simple list for both beauty and ease of finding a single variety. The list might win.
+
+| What the pictures suggest | Try in the rival | Check on both screens |
+|---|---|---|
+| An elaborate opening promises something the next screen abandons | Give that opening detail a useful new job during selection or at the ending | Can someone recognise the idea with the heading covered? |
+| A repeated list is clear but takes over the page | Keep the entries together for comparison. Move a real choice, preview or summary alongside the part it explains. Try direct jumps for long groups | Can the reader compare the hardest pair and see the next step without losing their place? |
+| A giant interlude competes with the promise | Put its evidence beside the choice it changes. Compare a still transition against the moving version | Does the surprise now explain something? What was lost? |
+| A beautiful frame obscures its subject | Restore the whole subject, then test a purposeful detail at a very different scale | Can the subject be named before the caption is read? |
+
+View `focus-pairs.png` at thumbnail size first. Point at the difference without reading the labels. If the eye still travels the same path through the same masses, make a stronger rival. Now look at the two strips, the full-size pictures, then the end of each on a short screen. Did the edit reveal something, bring the visitor closer to a decision, or make a particular moment more beautiful? What visually powerful thing did it sacrifice? Keep the original if the rival loses character or makes the task worse. Save a line with both filenames, what you expected, what changed and the decision. If neither works, reopen the structure. Use the same comparison on the live page if the first build exposes a new weakness.

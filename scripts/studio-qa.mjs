@@ -1,7 +1,10 @@
 #!/usr/bin/env node
+import { compareOpening } from './lib/visual-review.mjs';
+import { overview, pairedSheet, sequence } from './lib/sequence.mjs';
 import { firstScreen } from './lib/first-screen.mjs';
 import { workflow } from './lib/version.mjs';
 import { exercise } from './lib/interaction.mjs';
+import { lostLabel } from './lib/interface-details.mjs';
 import { qa } from './lib/limits.mjs';
 import { mkdtempSync } from 'node:fs';
 import { assertViewport, finishEvidence } from './lib/evidence.mjs';
@@ -16,14 +19,18 @@ const scriptsDir = dirname(selfPath);
 const root = resolve(scriptsDir, '..');
 
 const args = process.argv.slice(2);
-let dir = '';
+let dir = '', against = '';
 const isDraft = args.includes('--draft');
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--dir' && args[i + 1]) dir = args[++i];
+  else if (args[i]==='--against') {
+    if (!args[i+1] || args[i+1].startsWith('-')) throw Error('--against needs a numbered critique folder, spec run or evidence directory');
+    against=resolve(args[++i]);
+  }
   else if (!args[i].startsWith('-') && !dir) dir = args[i];
 }
 if (!dir) {
-  console.error('Usage: node scripts/studio-qa.mjs --dir SITE [--draft]');
+  console.error('Usage: node scripts/studio-qa.mjs --dir SITE [--draft] [--build] [--against <folder>]');
   process.exit(2);
 }
 
@@ -164,6 +171,8 @@ async function runLiveChoreographyAndEvidenceAudit(url) {
     mode: isDraft ? 'draft' : 'full',
     timestamp: new Date().toISOString(),
     firstScreens: {},
+    sequences: {},
+    overviews: {},
     hover: { tested: false, mutated: false },
     scroll: { stop0to25Changes: 0, stop25to55Changes: 0, stop55to85Changes: 0, totalDistinctStops: 0, maxScrollPx: 0 },
     artifact: { found: false, selector: null, mutated: false },
@@ -192,12 +201,18 @@ async function runLiveChoreographyAndEvidenceAudit(url) {
     });
   };
 
-  async function checkOpening(page, label) {
+  async function checkOpening(page, label, advisory = false) {
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     const result = await page.locator('html').evaluate(firstScreen);
     metrics.firstScreens[label] = result;
-    for (const msg of result.issues) fails.push(label + ': ' + msg);
+    for (const msg of result.issues) (advisory ? warns : fails).push(label + ': ' + msg);
     for (const msg of result.warnings) warns.push(label + ': ' + msg);
+  }
+
+  async function review(page, label) {
+    const run = await sequence(page, evidenceDir, label);
+    metrics.sequences[label] = run;
+    warns.push(...run.notes);
   }
 
   const browser = await launch({ headless: true });
@@ -246,6 +261,7 @@ async function runLiveChoreographyAndEvidenceAudit(url) {
       await page.waitForTimeout(waitMs);
     };
 
+    await review(page, 'd');
     await scrollToPct(0.25);
     await page.screenshot({ path: join(evidenceDir, 'd-scroll-25.png') });
     const stop25 = await snapAll();
@@ -257,19 +273,6 @@ async function runLiveChoreographyAndEvidenceAudit(url) {
     await scrollToPct(0.85);
     await page.screenshot({ path: join(evidenceDir, 'd-scroll-85.png') });
     const stop85 = await snapAll();
-
-    // Settle bottom reveals before capturing full-page desktop overview (d.png).
-    // Temporarily collapse tall sticky tracks ([data-sc-stage], [data-sc-pan]) and settle
-    // scrubbed word opacity ONLY during Playwright's stitched fullPage overview capture.
-    await scrollToPct(1.0, 260);
-    await scrollToPct(0, 260);
-    await page.addStyleTag({
-      content: '[data-qa-fullpage="1"] [data-sc-stage], [data-qa-fullpage="1"] [data-sc-pan] { height: auto !important; min-height: 0 !important; } [data-qa-fullpage="1"] .sc-w, [data-qa-fullpage="1"] [data-reveal], [data-qa-fullpage="1"] [data-curtain] { opacity: 1 !important; transform: none !important; clip-path: none !important; }',
-    });
-    await page.evaluate(() => document.documentElement.setAttribute('data-qa-fullpage', '1'));
-    await page.waitForTimeout(80);
-    await page.screenshot({ path: join(evidenceDir, 'd.png'), fullPage: true });
-    await page.evaluate(() => document.documentElement.removeAttribute('data-qa-fullpage'));
 
     const countDiffs = (a, b) => {
       // Do NOT count documentElement --scroll-p: atelier-engine.js updates it on every scroll even with zero animations.
@@ -401,6 +404,8 @@ async function runLiveChoreographyAndEvidenceAudit(url) {
       const afterHover = await snapCta();
       await page.screenshot({ path: join(evidenceDir, 'hover-active.png'), ...(clip && clip.width > 10 && clip.height > 10 ? { clip } : {}) });
 
+      const missingLabel = await ctaEl.evaluate(lostLabel);
+      if (missingLabel) warns.push('hover-active.png · “'+missingLabel+'” has the same text and background colour. Inspect the hover state.');
       metrics.hover.mutated = beforeHover !== afterHover;
       if (!metrics.hover.mutated) {
         fails.push('Primary interactive CTA did not mutate visually/geometrically on desktop hover.');
@@ -410,7 +415,7 @@ async function runLiveChoreographyAndEvidenceAudit(url) {
     }
 
     if (await page.locator('[data-qa-flow],[data-artifact]').count()) {
-      metrics.desktopFrames = await exercise(page, evidenceDir, 'mouse');
+      metrics.desktopFrames = await exercise(page, evidenceDir, 'mouse', warns);
       metrics.artifact = {found:true, selector:'[data-artifact-target]', mutated:true};
     }
     await ctx.close();
@@ -474,6 +479,7 @@ async function runLiveChoreographyAndEvidenceAudit(url) {
     }, lbl);
 
     // Mid-scroll phone viewport screenshots (35% & 70%) + top chrome overlap + chrome budget
+    await review(mPage, 'm');
     await mScrollToPct(0.35);
     await mPage.screenshot({ path: join(evidenceDir, 'm-scroll-35.png') });
     const mTop35 = await mAuditTopChrome('mobile 35%');
@@ -562,34 +568,20 @@ async function runLiveChoreographyAndEvidenceAudit(url) {
     }
 
     if (metrics.artifact.found) {
-      metrics.mobile.frames = await exercise(mPage, evidenceDir, 'mobile');
+      metrics.mobile.frames = await exercise(mPage, evidenceDir, 'mobile', warns);
       Object.assign(metrics.mobile,{artifactTested:true, artifactMutated:true, artifactPreviewInViewport:true});
     }
 
-    await mPage.evaluate(async () => {
-      const maxS = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-      for (let y = 0; y <= maxS; y += 520) {
-        window.scrollTo(0, y);
-        await new Promise((r) => setTimeout(r, 140));
-      }
-      window.scrollTo(0, maxS);
-      await new Promise((r) => setTimeout(r, 180));
-      window.scrollTo(0, 0);
-    });
-    await mPage.addStyleTag({
-      content: '[data-qa-fullpage="1"] .sc-w, [data-qa-fullpage="1"] [data-reveal], [data-qa-fullpage="1"] [data-curtain] { opacity: 1 !important; transform: none !important; clip-path: none !important; }',
-    });
-    await mPage.evaluate(() => document.documentElement.setAttribute('data-qa-fullpage', '1'));
-    await mPage.waitForTimeout(220);
-    await mPage.screenshot({ path: join(evidenceDir, 'm.png'), fullPage: true });
-    await mPage.evaluate(() => document.documentElement.removeAttribute('data-qa-fullpage'));
     await mCtx.close();
 
     // Inspect the short phone, portrait tablet and short laptop without
     // changing the design or scrolling the primary control into view.
-    for (const [label,width,height] of extraScreens) {
+    // A very short landscape view may need a scroll for the CTA. Inspect
+    // real crops here without pressuring every title to shrink to fit.
+    for (const [label,width,height] of [...extraScreens,['landscape',844,390]]) {
       const probe = await browser.newPage({
-        viewport:{width,height}, isMobile:width <= 768, hasTouch:width <= 768,
+        viewport:{width,height}, isMobile:width <= 768 || label==='landscape',
+        hasTouch:width <= 768 || label==='landscape',
       });
       try {
         attachErrorListeners(probe);
@@ -597,11 +589,21 @@ async function runLiveChoreographyAndEvidenceAudit(url) {
         await assertViewport(probe,[width,height],label);
         await probe.waitForTimeout(300);
         await probe.screenshot({path:join(evidenceDir,label+'.png')});
-        await checkOpening(probe,label);
+        await checkOpening(probe,label,label==='landscape');
         const overflow = await probe.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
         if (overflow > 0) fails.push(label+': horizontal overflow '+overflow+'px');
       } finally { await probe.close(); }
     }
+
+    // Fresh contexts keep test focus, scroll and selection out of the flat views.
+    const phone = await browser.newPage({viewport:{width:390,height:844}, hasTouch:true,
+      isMobile:true, reducedMotion:'reduce'});
+    try {
+      attachErrorListeners(phone);
+      await phone.goto(url,{waitUntil:'networkidle',timeout:20000});
+      await assertViewport(phone,[390,844],'Phone overview');
+      metrics.overviews.m = await overview(phone,join(evidenceDir,'m.png'));
+    } finally { await phone.close(); }
 
     // --- C. Reduced-Motion Static Integrity (1440x900) ---
     const rCtx = await browser.newContext({
@@ -613,10 +615,14 @@ async function runLiveChoreographyAndEvidenceAudit(url) {
     attachErrorListeners(rPage);
     await rPage.goto(url, { waitUntil: 'networkidle', timeout: 20000 });
     await assertViewport(rPage, [1440,900], 'Gate 4');
-    await rPage.waitForTimeout(250);
+    metrics.overviews.d = await overview(rPage,join(evidenceDir,'d.png'));
+    metrics.continuations = await pairedSheet(browser,evidenceDir,[
+      {file:'m.png',label:'Phone',...metrics.overviews.m},
+      {file:'d.png',label:'Desktop',...metrics.overviews.d}
+    ]);
     await rPage.evaluate(() => {
-      const maxS = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-      window.scrollTo(0, Math.round(maxS * 0.45));
+      const maxS = Math.max(0, document.documentElement.scrollHeight - innerHeight);
+      scrollTo({top:Math.round(maxS * .45),behavior:'instant'});
     });
     await rPage.waitForTimeout(250);
     await rPage.screenshot({ path: join(evidenceDir, 'reduced-motion.png') });
@@ -635,7 +641,7 @@ async function runLiveChoreographyAndEvidenceAudit(url) {
     if (rmCheck.hiddenHeadings > 0 || rmCheck.hiddenImages > 0) {
       fails.push(`Reduced-motion static integrity failed: ${rmCheck.hiddenHeadings} heading(s) and ${rmCheck.hiddenImages} visible img(s) stuck at opacity: 0.`);
     }
-    if (metrics.artifact.found) metrics.keyboardFrames = await exercise(rPage, evidenceDir, 'keyboard');
+    if (metrics.artifact.found) metrics.keyboardFrames = await exercise(rPage, evidenceDir, 'keyboard', warns);
     if (build) {
       const missing = await rPage.request.get(url + 'missing-qa-route');
       if (missing.status() !== 404) fails.push('Missing path must return 404');
@@ -644,6 +650,10 @@ async function runLiveChoreographyAndEvidenceAudit(url) {
       await rPage.screenshot({path:join(evidenceDir,'404.png')});
     }
     await rCtx.close();
+    if (against) {
+      try { metrics.openingReview=await compareOpening(browser,against,runDir); }
+      catch (error) { warns.push('Optional opening comparison unavailable. '+error.message); }
+    }
   } catch (err) {
     fails.push(`Live choreography audit error: ${err.message.split('\n')[0]}`);
   } finally {
@@ -694,13 +704,18 @@ console.log(`Gate 2 (navigation):         ${g2.status === 0 ? 'PASS' : 'FAIL'}`)
 console.log(`Gate 3 (taste floor):        ${g3.fails.length} FAIL, ${g3.warns.length} WARN ${g3.fails.length === 0 ? 'PASS' : 'FAIL'}`);
 console.log(`Gate 4 (live evidence):      ${g4.fails.length} FAIL, ${g4.warns.length} WARN ${g4.fails.length === 0 ? 'PASS' : 'FAIL'}`);
 const failed = g1.status !== 0 || g2.status !== 0 || g3.fails.length > 0 || g4.fails.length > 0;
-const required = [...extraScreens.map(([name])=>name), 'dhero','d','mhero','m','d-scroll-25','d-scroll-55','d-scroll-85','m-scroll-35','m-scroll-70','reduced-motion',
+const required = [...extraScreens.map(([name])=>name), 'landscape','page-pair','dhero','d','mhero','m','d-scroll-25','d-scroll-55','d-scroll-85','m-scroll-35','m-scroll-70','reduced-motion',
   ...(!isDraft ? ['hover-rest','hover-active'] : []), ...(build ? ['404'] : []),
   ...(g4.metrics.artifact.found ? ['','mobile-','keyboard-'] : []).flatMap(p=>['before','start','mid','after','return'].map(n=>p+'artifact-'+n))];
-const files = [...required.map(n=>n+'.png'),'metrics.json'];
+const sequences = Object.values(g4.metrics.sequences).flatMap(s=>[s.contact,...s.frames.map(f=>f.file)]);
+const files = [...required.map(n=>n+'.png'),...sequences,'metrics.json'];
+if (g4.metrics.continuations) files.push(g4.metrics.continuations);
 const manifest = {
-  files, build, isDraft, skill:workflow, passed:!failed, modifiedOverviews:['d.png','m.png']
+  files, build, isDraft, skill:workflow, passed:!failed, modifiedOverviews:[],
+  overviewMode:'reduced-motion', visualReview:'pending'
 };
 const evidencePath = g4.fails.length ? runDir : finishEvidence(runDir, latest, manifest);
 console.log('Evidence for this run:', evidencePath);
+if (g4.metrics.openingReview) console.log('Compare the opening with the reference:',join(evidencePath,'opening-review'));
+if (!failed) console.log('Technical checks passed. Visual review pending. Open page-pair.png, m-sequence.png and d-sequence.png, then inspect the weakest frames and the main action.');
 process.exit(failed ? 1 : 0);

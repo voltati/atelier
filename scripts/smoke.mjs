@@ -33,10 +33,25 @@ try {
     <details><summary data-qa-action style="padding:16px;cursor:pointer">Pier 4</summary>
     <p data-artifact-target>Rope on a winch.</p></details></div>`));
   run('publish',dir,'--preview','https://preview.example.org');
-  run('studio-qa','--dir',dir,'--build','--draft');
+  run('studio-qa','--dir',dir,'--build','--draft','--against',join(dir,'.qa/qa-latest/evidence'));
+  for (const view of ['phone','desktop','short','laptop']) {
+    assert.ok(readFileSync(join(dir,'.qa/build-latest/opening-review',view+'.png')).length>1000);
+  }
   for (const [phase, flow] of [['qa',false],['build',true]]) {
     const read = name => JSON.parse(readFileSync(join(dir,'.qa',phase+'-latest','evidence',name)));
-    assert.equal(read('manifest.json').passed,true);
-    assert.equal(read('metrics.json').artifact.found,flow);
+    const manifest=read('manifest.json'), metrics=read('metrics.json');
+    assert.equal(manifest.passed,true);
+    assert.equal(manifest.visualReview,'pending');
+    assert.equal(manifest.overviewMode,'reduced-motion');
+    assert.equal(metrics.artifact.found,flow);
+    for (const file of ['page-pair.png','landscape.png','continuations.png'])
+      assert.ok(manifest.files.includes(file));
+    for (const device of ['m','d']) {
+      const strip=metrics.sequences[device];
+      assert.ok(manifest.files.includes(strip.contact));
+      assert.ok(strip.frames.length>=2 && strip.frames.every(f=>manifest.files.includes(f.file)));
+      assert.equal(metrics.overviews[device].top,0);
+      assert.equal(metrics.overviews[device].reduced,true);
+    }
   }
 } finally { rmSync(dir,{recursive:true,force:true}); }

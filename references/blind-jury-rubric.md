@@ -1,33 +1,35 @@
-# Independent visual review
+# Visual review
 
-Use a fresh reviewer for full sign-off. Give them only this rubric and the current successful evidence pack (`manifest.json`, `metrics.json` and the PNGs listed by the manifest). Never include the brief, the chosen direction, prior sites, scores or implementation. The engineer checks factual accuracy, fidelity and contact separately.
+For full sign-off give a fresh reviewer only this rubric and current successful evidence. Keep the brief, the chosen direction, prior sites, scores and implementation out of the review. The engineer checks factual accuracy, fidelity and contact separately. For a draft or a solo critique do the same visual passes and label the verdict as self-review.
 
-## First impressions
+## Read the work before the metrics
 
-Open `mhero.png` briefly and hide it. Write one sentence naming the subject, its audience and the obvious next action. Name the one thing you recall visually. Repeat with `dhero.png`. Say “unclear” when an answer is missing. Do this before reading metrics or the rest of the page.
+1. **Recall.** Open `mhero.png` briefly and hide it. Write one sentence naming the subject, its audience and the obvious next action. Name the one thing you recall visually. Repeat with `dhero.png`. Say “unclear” where needed. Keep that first impression. Before opening the rest of the site, say separately whether each picture is worth remembering and why. Name its most distinctive detail or the missed opportunity.
+2. **Whole page.** Read `continuations.png` first when present, then `page-pair.png` with the openings. Follow the big shapes, changes of scale, pockets of density and pauses. Where does the page first feel like a different designer took over? Which later view would you show someone? Describe the ending without referring to its colours or fonts. Inspect `d.png` and `m.png` at reading size. They are flat reduced-motion overviews.
+3. **Actual scroll.** Read `m-sequence.png` and `d-sequence.png` in order. Open the numbered `m-view-NN.jpg` and `d-view-NN.jpg` originals around the first fold, weakest join, hardest comparison and last action. Use the percentage frames too. Confirm a suspected gap or accidental crop in the live viewport frames. Pinned layers can leave misleading holes in a flat capture. A missing interval is missing evidence.
+4. **Finish.** Inspect `phone-short.png`, `tablet.png`, `landscape.png`, `laptop.png` and the openings at reading size. Is the picture still intelligible without its label? Can the smallest important type hold its own beside the display face? Check awkward line ends, near-touches, cramped navigation, highlights crossing type and dead space after a crop. Distinguish intentional tension from accidents. Inspect the smallest additions. Did generic pills, cream panels, chips or badges creep into the menu or last step? Say which, if any, distracts from this particular work.
+5. **Use.** Trace the opening promise to the actual outcome. For a marked flow follow `artifact-`, `mobile-artifact-` and `keyboard-artifact-` frames in order (before, start, mid, after, return). Inspect hover frames when present and `reduced-motion.png`. What changed, what comes next and how do you undo it? A changed thumbnail or count proves only that step. Stills cannot establish animation timing, interruption safety or a successful handoff. Mark unsupported claims unverified.
 
-Then inspect `phone-short.png`, `tablet.png`, `laptop.png` and both openings at reading size. Check what happens across the first fold and the least convincing part of the page. Use `d-scroll-25/55/85.png` and `m-scroll-35/70.png`, plus `d.png` and `m.png` for overall rhythm. The two full-page overviews are modified to settle reveals. Judge actual appearance from unmodified frames.
+## Decide whether the idea holds
 
-For a marked flow follow `artifact-`, `mobile-artifact-` and `keyboard-artifact-` frames in order (before, start, mid, after, return). Inspect hover-rest, hover-active and reduced-motion. Distinguish visible feedback from technical success. Stills cannot establish animation timing, interruption safety, successful contact or a confirmed booking. Mark unsupported claims unverified.
+Mentally replace imagery and lettering with neutral shapes. Reject a pitch and CTA beside an independent picture or mockup, including mirrored, unequal and decorated splits. Reject a phone that merely restacks it. If substitution of a direct competitor leaves the composition intact, cap Identity at 6.5. If the phone loses the premise, cap Phone at 6.5. If either opening is merely competent, generic or relies on an explanation to feel distinctive, cap Identity at 6.5. A beautiful opening cannot rescue an anonymous middle or an unfinished ending. Cap Whole page at 6.5 if the idea disappears after the opening or the sequence actively obscures the main task.
 
-## Reject interchangeable openings before scoring
+Separate **distinctive** from **competent**. What would someone draw from memory in ten seconds? What relationship between two visible things makes that picture work? Find a second image worth keeping after the first scroll. An ornamental echo at tiny scale may carry a palette while losing the very detail that mattered.
 
-Mentally replace the imagery and lettering with neutral shapes. Reject a pitch and CTA beside an independent picture or mockup, including mirrored, unequal and decorated splits. Reject a phone that merely restacks it. If the composition survives substitution of an unrelated business or a direct competitor, cap Identity and idea at 6.5. If the phone loses the premise, cap Phone and responsive composition at 6.5. Either failure requires a new composition, regardless of the total. Cite the frame and the layout relationship that failed.
+A quiet passage may be essential for reading. A plain list can be excellent. Judge whether each decision helps the visitor see, understand or do something. Give no credit for checking boxes, sheer quantity, saturated colour, exaggerated type or animation count.
 
-## Score what the visitor can see
+## Verdict
 
-Start each axis at 6 for competent execution. Raise or lower it with **specific visual evidence**, citing the file, the area and the effect on a visitor. No bonus for sheer complexity, large letters, saturation, animation count or novelty alone. A quiet site and an exuberant one can earn the same score.
+For a draft, cite the most memorable frame, the weakest later frame and its effect on the visitor. State the single highest-impact change to test and the quality to protect. Return a failed premise, weak continuation, obstructed task or visibly rough craft to the relevant stage. Inspect the result of the edit before calling the design ready. Do not invent a defect when the evidence supports keeping the original.
 
-| Axis | Weight | What earns a high score |
+For full review start each axis at 6 for competent execution. Raise or lower it with specific evidence naming the file, the area and the effect on a visitor. An excellent score needs concrete evidence on both screens. Apply the caps above before calculating the weighted mean.
+
+| Axis | Weight | Evidence |
 |---|---:|---|
-| Identity and idea | 25% | A memorable relationship specific to this subject survives on both devices and beyond the first view. If the nearest competitor could swap in a name and a few images without losing anything, cap at 6.5 |
-| Phone and responsive composition | 20% | The short phone, tall phone and intermediate sizes have deliberate hierarchy, clean crops, reachable controls and visible results. Cap at 6.5 for clipped essential content, blocked actions or feedback outside the screen |
-| Typography, photography and composition | 25% | Clear order of attention, careful line endings, confident space, purposeful image scale and colour, readable detail. Identify the weakest crop or line if there is one |
-| Whole-page rhythm and restraint | 15% | The opening leads to real proof. Sections add information, related entries are easy to compare, the ending feels considered. Any movement clarifies the sequence and the reduced version remains complete |
-| Visitor task and feedback | 15% | The site explains the subject, relevant context and next step. The action delivers the promised information and the return is legible on touch and keyboard. A useful disclosure can earn full marks. Cap at 6.5 if the offer or next action is unclear |
+| Identity and idea | 25% | A memorable relationship specific to this subject survives on both devices and beyond the first view. Name it. |
+| Phone and responsive composition | 20% | The short phone, tall phone and intermediate sizes have deliberate hierarchy, clean crops, reachable controls and visible results. Cap at 6.5 for clipped essential content, blocked actions or feedback outside the screen. |
+| Type, imagery and composition | 20% | Clear order of attention, careful edges and line endings, confident space, purposeful image scale and colour, readable detail. Identify the weakest crop or line. |
+| Whole page | 20% | The first promise leads to proof. Comparable entries are easy to scan. A specific later moment rewards attention. The ending and reduced-motion experience feel complete. |
+| Visitor task and feedback | 15% | The visitor understands the offer and the next step. The action delivers the promised information and the return is legible on touch and keyboard. Cap at 6.5 if the offer or next action is unclear. |
 
-## Report
-
-Lead with the first impressions, then a table of axis, weight, score and cited proof. State the weakest transition and the two qualities worth protecting. Compute the weighted mean without rounding before the verdict. PASS requires ≥8/10 overall and ≥7 on each axis. Missing required proof means incomplete review.
-
-Rank specific fixes by impact. Address a wrong idea, a generic middle or weak information order before local spacing. For each fix name the affected frame and what improvement should be visible after the change. Do not invent issues to fill a quota.
+Report first impressions, then a table of axis, weight, score and cited proof. State the weakest transition and the qualities to protect. PASS requires ≥8/10 overall before rounding and ≥7 on each axis. Missing required proof means incomplete review. Rank fixes by visible impact, including how to recognise an improvement when the revised frame comes back.

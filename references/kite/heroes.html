@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en" data-revision="6" data-direction="Kite day">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Up in the air · A fictional opening critique</title>
+<style>
+*{box-sizing:border-box}
+body,h1,p{margin:0}
+body{background:#1840bf;color:#fff;font:700 19px/1.1 Arial,sans-serif}
+article{position:relative;display:grid;grid-template-rows:auto 1fr auto;height:100svh;min-height:500px;overflow:clip;isolation:isolate}
+header,footer{margin:0 4vw;display:flex;justify-content:space-between;align-items:center;gap:14px;letter-spacing:-.03em}
+header{padding-top:2.6vw}footer{padding-bottom:2.8vw;grid-row:3}
+a{display:flex;align-items:center;gap:30px;font-size:1.55em;letter-spacing:-.045em;padding:12px 0;color:inherit;text-decoration:none;border-bottom:3px solid}
+h1{font-size:inherit;position:absolute;inset:0;z-index:-1}
+svg.scene{width:100%;height:100%;display:block}
+text{font-family:"Times New Roman","Liberation Serif",serif;font-weight:bold;fill:currentColor;letter-spacing:-.052em}
+header span:first-child{font-size:1.4em;letter-spacing:-.04em}
+textPath{letter-spacing:.026em}.narrow textPath{letter-spacing:.065em}footer p{font-size:1.12em}
+svg.narrow{display:none}
+@media (max-aspect-ratio:4/5){
+ svg.wide{display:none}svg.narrow{display:block}
+ body{font-size:clamp(13px,3.8vw,20px)}
+ header,footer{margin:0 5vw}
+ header{padding-top:6vw}footer{padding-bottom:5vw}
+ header span:first-child{font-size:1.22em}
+ footer p{font-size:1em;white-space:nowrap}footer a{gap:18px;font-size:1.2em}
+}
+#visit{background:white;color:#1840bf;padding:2em 5vw}
+#visit p{max-width:40ch}
+</style>
+<body>
+<!-- Two opening studies for visual comparison. Shared artwork, deliberately different relationships. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<defs>
+  <g id="kite">
+    <path d="M0 -148 144 -8 0 203 -144 -8Z" fill="#ff5424"/>
+    <path d="M0 -148 144 -8 0 -19Z" fill="#ffac29"/>
+    <path d="M0 -19 -144 -8 0 203Z" fill="#f53715"/>
+    <path d="M-144 -8 0 -19 144 -8M0 -148V203" stroke="#951f1b" stroke-width="1.5" fill="none"/>
+    <path d="M-111 40 0 10 111 40 94 65 0 41 -94 65Z" fill="#ffffff"/>
+  </g>
+  <path id="bow" d="M0 0-22 -13-25 16 22 -13 22 17Z" fill="#ff5424"/>
+</defs>
+</svg>
+<article data-sequence="a">
+  <header data-hero-detail><span>Kite Day</span><span>Sun 09 May 2027</span></header>
+  <h1 aria-label="Up in the air">
+    <svg class="scene wide" viewBox="0 0 1440 900" aria-hidden="true">
+      <path d="M778 391C703 403 640 302 523 333S168 340 -10 191" stroke="currentColor" stroke-width="2" fill="none"/>
+      <use href="#kite" transform="translate(844 219) rotate(21) scale(.91)"/>
+      <text x="703" y="642" text-anchor="middle" font-size="242">Up in the air</text>
+    </svg>
+    <svg class="scene narrow" viewBox="0 0 390 800" aria-hidden="true">
+      <path d="M197 296Q160 328 85 310T-30 297" stroke="currentColor" fill="none"/>
+      <use href="#kite" transform="translate(244 186) rotate(23) scale(.59)"/>
+      <text x="192" y="461" text-anchor="middle" font-size="133">Up in</text>
+      <text x="192" y="563" text-anchor="middle" font-size="133">the air</text>
+    </svg>
+  </h1>
+  <footer>
+    <p data-hero-detail>Marsh Common<br>11am to 4pm</p>
+    <a data-hero-cta href="#visit">Plan a visit <span aria-hidden="true">↓</span></a>
+  </footer>
+</article>
+<article data-sequence="b">
+  <header data-hero-detail><span>Kite Day</span><span>Sun 09 May 2027</span></header>
+  <h1 aria-label="Up in the air">
+    <svg class="scene wide" viewBox="0 0 1440 900" aria-hidden="true">
+      <path id="lift" d="M-10 480C333 749 803 709 1114 391" fill="none" stroke="currentColor" stroke-width="2.8"/>
+      <use href="#bow" transform="translate(1067 436) rotate(50) scale(.84)"/>
+      <use href="#kite" transform="translate(1252 242) rotate(43) scale(1)"/>
+      <text font-size="186" dy="-57"><textPath href="#lift" startOffset="8%">U<tspan dx="7">p</tspan> in the a<tspan dx="5">ir</tspan></textPath></text>
+    </svg>
+    <svg class="scene narrow" viewBox="0 0 390 800" aria-hidden="true">
+      <path id="lift-phone" d="M-5 593C204 652 355 552 303 407" fill="none" stroke="currentColor" stroke-width="1.7"/>
+      <use href="#kite" transform="translate(243 244) rotate(-20) scale(.86)"/>
+      <use href="#bow" transform="translate(308 477) rotate(4) scale(.5)"/>
+      <text x="21" y="441" font-size="168">Up</text>
+      <text font-size="71" dy="-15"><textPath href="#lift-phone" startOffset="6%">in the air</textPath></text>
+    </svg>
+  </h1>
+  <footer>
+    <p data-hero-detail>Marsh Common<br>11am to 4pm</p>
+    <a data-hero-cta href="#visit">Plan a visit <span aria-hidden="true">↓</span></a>
+  </footer>
+</article>
+<section id="visit">
+  <h2>Marsh Common</h2>
+  <p>Sunday 9 May 2027, 11am to 4pm. This fictional event is a composition study.</p>
+</section>
+</body></html>

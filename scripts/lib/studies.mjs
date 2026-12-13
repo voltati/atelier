@@ -1,0 +1,113 @@
+// A responsive study compares real page lengths and a chosen point of tension.
+// Use simple HTML at natural height. The CSS determines what happens on phone.
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { interfaceDetails } from './interface-details.mjs';
+import { firstScreen } from './first-screen.mjs';
+import { assertViewport } from './evidence.mjs';
+import { overview, pairedSheet, sheet } from './sequence.mjs';
+
+export async function renderStudies({browser,open,waitAssets,names,outDir,redlines,directions,heroes,extractBoardMetrics}) {
+  if (!names.length || names.length > 3 || new Set(names).size !== names.length ||
+      names.some(name => !/^[a-z][a-z0-9-]{0,20}$/.test(name)))
+    throw Error('Use one to three unique data-sequence names with a lowercase initial and up to 21 lowercase letters, digits or hyphens.');
+
+  if (directions && (names.length!==3 || names.join()!=='a,b,c'))
+    throw Error('directions.html needs three sibling studies in order: data-sequence="a", "b", "c".');
+  if (heroes && !['a,b','a,b,c'].includes(names.join()))
+    throw Error('heroes.html needs data-sequence="a", "b", "c" for directions or "a", "b" for a challenge.');
+  const compact=[], pages=[], details=[], fonts=new Set(), seen=new Map(), seenFocus=new Map();
+  if (directions) redlines.studies={};
+  if (heroes) redlines.compact={};
+  redlines.reviewNotes=[];
+  const note=message=>{ redlines.reviewNotes.push(message); console.warn('Inspect: '+message); };
+  const sha=file=>createHash('sha256').update(readFileSync(join(outDir,file))).digest('hex');
+  for (const name of names) for (const mobile of [true,false]) {
+    const key=name+(mobile?'-m':'-d'), device=mobile?'Phone':'Desktop';
+    const p=await open(mobile,key);
+    try {
+      await p.evaluate(id=>{
+        for (const el of document.querySelectorAll('[data-sequence]')) {
+          if (el.dataset.sequence!==id) el.style.setProperty('display','none','important');
+        }
+      },name);
+      await waitAssets(p);
+      const {width,height}=p.viewportSize();
+      await assertViewport(p,[width,height],key);
+      if (!await p.evaluate(()=>{
+        const els=[...document.querySelectorAll('[data-sequence]')];
+        return els.every(el=>el.parentElement===els[0].parentElement);
+      })) throw Error('All data-sequence articles must be siblings.');
+      if (await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth))
+        throw Error(key+': horizontal overflow in page study');
+      for (const font of await p.evaluate(()=>[...document.fonts].filter(f=>f.status==='loaded')
+        .map(f=>f.family+' ('+f.weight+')'))) fonts.add(font);
+      const root=p.locator('[data-sequence="'+name+'"]');
+      const focus=root.locator('[data-study-focus]:visible');
+      if (!heroes && await focus.count()!==1)
+        throw Error(key+': mark one visible decision below the opening with data-study-focus');
+      if (directions || heroes) {
+        await p.evaluate(()=>scrollTo({top:0,left:0,behavior:'instant'}));
+        const opening='concept-'+name+(mobile?'-mobile':'');
+        const png=join(outDir,opening+'.png');
+        const audit=await root.evaluate(firstScreen,{board:true});
+        for (const issue of audit.issues) redlines.errors.push(opening+': '+issue);
+        for (const warning of audit.warnings) note(opening+': '+warning);
+        const metrics=await extractBoardMetrics(root);
+        metrics.details=await p.evaluate(interfaceDetails).catch(()=>null);
+        await p.screenshot({path:png});
+        const hash=sha(opening+'.png');
+        if (seen.has(hash)) redlines.errors.push(opening+': identical rendering to '+seen.get(hash));
+        seen.set(hash,opening);
+        redlines.artboards[opening]={...metrics,width,height,png,sha256:hash,firstScreen:audit};
+        console.log('Rendered '+opening+' '+width+'x'+height+' -> '+png);
+      }
+      if (heroes) {
+        // A live resize reveals an accidental cut at the first fold.
+        // Keep these early optical prompts separate from the final viewport tests.
+        const small=mobile ? {width:320,height:568} : {width:1280,height:720};
+        const file=key+'-short.png';
+        await p.setViewportSize(small);
+        await waitAssets(p);
+        await p.evaluate(()=>scrollTo({top:0,left:0,behavior:'instant'}));
+        const audit=await root.evaluate(firstScreen,{board:true});
+        await p.screenshot({path:join(outDir,file)});
+        redlines.compact[key]={...small,png:join(outDir,file),sha256:sha(file),firstScreen:audit};
+        compact.push({file,width:small.width,label:name+' / '+small.width+' × '+small.height});
+        for (const msg of [...audit.issues,...audit.warnings]) note(file+': '+msg);
+        continue;
+      }
+      const file=key+'.png', detail=key+'-focus.png', label=name+' / '+device;
+      const size=await overview(p,join(outDir,file));
+      await focus.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+      await p.waitForTimeout(200);
+      const y=await p.evaluate(()=>Math.round(scrollY));
+      await p.screenshot({path:join(outDir,detail)});
+      pages.push({label,file,...size});
+      details.push({label,file:detail,width});
+      const focusHash=sha(detail);
+      if (seenFocus.has(focusHash)) note(key+' and '+seenFocus.get(focusHash)+
+        ' show exactly the same focus frame. Check where the choices differ.');
+      seenFocus.set(focusHash,key);
+      const record={...size,viewport:{width,height},png:join(outDir,file),sha256:sha(file),
+        focus:{y,png:join(outDir,detail),sha256:focusHash}};
+      if (directions) redlines.studies[key]=record;
+      else redlines.artboards[key]=record;
+      console.log('Rendered '+key+' '+width+'x'+size.height+' -> '+join(outDir,file));
+    } finally { await p.close(); }
+  }
+  redlines.loadedFonts=[...fonts];
+  if (redlines.errors.length) return;
+  if (heroes) {
+    await sheet(browser,outDir,'short-comparison.png',compact,2,.61);
+    redlines.shortComparison=join(outDir,'short-comparison.png');
+    return;
+  }
+  const more=await pairedSheet(browser,outDir,pages);
+  if (more) redlines.continuations=join(outDir,more);
+  await sheet(browser,outDir,'focus-pairs.png',details,2,.56);
+  redlines.pageComparison=join(outDir,'page-pair.png');
+  if (!directions) redlines.comparison=redlines.pageComparison;
+  redlines.focusComparison=join(outDir,'focus-pairs.png');
+}

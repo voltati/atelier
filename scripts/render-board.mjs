@@ -8,6 +8,10 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { interfaceDetails, editPrompts } from './lib/interface-details.mjs';
+import { sheet } from './lib/sequence.mjs';
+import { critique } from './lib/critique.mjs';
+import { renderStudies } from './lib/studies.mjs';
 import { firstScreen } from './lib/first-screen.mjs';
 import { workflow } from './lib/version.mjs';
 import { assertViewport } from './lib/evidence.mjs';
@@ -55,6 +59,10 @@ const boards = outArg ? resolve(outArg) : join(dirname(htmlPath), 'boards');
 mkdirSync(boards, { recursive: true });
 const pass = basename(htmlPath,'.html');
 const spec = pass === 'spec-board';
+const directions = pass === 'directions';
+const heroes = pass === 'heroes';
+const roughs = pass === 'roughs';
+const study = directions || heroes || pass === 'sequence';
 const expected = spec ? ['spec-hero','spec-artifact','spec-mobile','spec-mobile-flow'] :
   ['a','b','c'].flatMap(c=>['concept-'+c,'concept-'+c+'-mobile']);
 const outDir = mkdtempSync(join(boards,pass+'-'));
@@ -207,11 +215,12 @@ const extractBoardMetrics = (loc) => loc.evaluate((el) => {
 
 // Review A/B/C together at equal scale. The originals stay available for type and crop inspection.
 async function comparison(browser, artboards) {
-  const page = await browser.newPage({viewport:{width:1016, height:1430}});
+  const names = ['a','b','c'].filter(c=>artboards['concept-'+c]);
+  const page = await browser.newPage({viewport:{width:1016, height:20+names.length*470}});
   try {
     const img = name => '<img height="450" alt="' + name + '" src="data:image/png;base64,' +
       readFileSync(artboards[name].png).toString('base64') + '">';
-    const rows = ['a','b','c'].map(c => '<div>' + c.toUpperCase() + img('concept-'+c) +
+    const rows = names.map(c => '<div>' + c.toUpperCase() + img('concept-'+c) +
       img('concept-'+c+'-mobile') + '</div>');
     await page.setContent('<style>body{background:#e5e5e5;color:#333;margin:20px;font:bold 22px system-ui}' +
       'div{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px}</style>' + rows.join(''));
@@ -225,7 +234,8 @@ try {
   const errors = [];
   const open = async (mobile, name) => {
     const viewport = mobile ? {width:390,height:844} : {width:1440,height:900};
-    const p = await browser.newPage({viewport, isMobile:mobile, hasTouch:mobile, deviceScaleFactor:mobile ? 2 : 1});
+    const p = await browser.newPage({viewport, isMobile:mobile, hasTouch:mobile, deviceScaleFactor:mobile && !study ? 2 : 1,
+      reducedMotion:study || roughs ? 'reduce' : 'no-preference'});
     await p.route('**/favicon.ico', route => route.fulfill({status:204}));
     p.on('pageerror', e => errors.push(name+': '+e.message));
     p.on('console', m => { if (m.type() === 'error') errors.push(name+': '+m.text()); });
@@ -233,8 +243,10 @@ try {
     return p;
   };
   const page = await open(false, pass);
-  const names = await page.locator('[data-artboard]').evaluateAll(els=>els.map(e=>e.dataset.artboard));
-  if (names.length !== expected.length || !expected.every(name=>names.includes(name)))
+  const names = study
+    ? await page.locator('[data-sequence]').evaluateAll(els=>els.map(e=>e.dataset.sequence))
+    : await page.locator('[data-artboard]').evaluateAll(els=>els.map(e=>e.dataset.artboard));
+  if (!study && !roughs && (names.length !== expected.length || !expected.every(name=>names.includes(name))))
     throw Error('Expected exactly once: '+expected.join(', ')+'. Found: '+names.join(', '));
   const redlines = {
     pass, skill:workflow, sourceHash,
@@ -243,59 +255,95 @@ try {
     source: htmlPath, serveRoot, timestamp:new Date().toISOString(),
     rootTokens:await extractRootTokens(page), loadedFonts:[], artboards:{}, errors,
   };
+  // A contact sheet for experiments before the work has a layout. Deliberately
+  // free of the markers, viewport pairs and geometry rules for a real opening.
+  if (roughs) {
+    await waitAssets(page);
+    const png=join(outDir,'roughs.png');
+    const bytes=await page.screenshot({path:png,fullPage:true});
+    redlines.roughs={png, width:bytes.readUInt32BE(16), height:bytes.readUInt32BE(20),
+      sha256:createHash('sha256').update(bytes).digest('hex')};
+    redlines.loadedFonts=await page.evaluate(()=>[...document.fonts].filter(f=>f.status==='loaded')
+      .map(f=>f.family+' ('+f.weight+')'));
+    console.log('Exploration only -> '+png);
+  }
   await page.close();
 
-  const seen = new Map(), fonts = new Set();
-  for (const name of expected) {
-    const mobile = name.includes('mobile');
-    const requested = mobile ? [390,844] : [1440,900];
-    // Isolate both sizes. A fixed header or negative bleed on a neighbouring
-    // desktop concept must never paint over the current one.
-    const p = await open(mobile, name);
-    try {
-      const loc = p.locator('[data-artboard="'+name+'"]');
-      const vp = await loc.getAttribute('data-viewport');
-      if ((mobile || vp !== null) && vp !== requested.join('x'))
-        throw Error(name+': expected data-viewport="'+requested.join('x')+'"');
-      await loc.evaluate(el => {
-        for (const container of [document.documentElement, document.body]) {
-          container.style.margin = container.style.padding = '0';
+  if (study) await renderStudies({browser,open,waitAssets,names,outDir,redlines,directions,heroes,extractBoardMetrics});
+  else if (!roughs) await renderFixedBoards();
+
+  async function renderFixedBoards() {
+    const seen = new Map(), fonts = new Set();
+    for (const name of expected) {
+      const mobile = name.includes('mobile');
+      const requested = mobile ? [390,844] : [1440,900];
+      // Isolate both sizes. A fixed header or negative bleed on a neighbouring
+      // desktop concept must never paint over the current one.
+      const p = await open(mobile, name);
+      try {
+        const loc = p.locator('[data-artboard="'+name+'"]');
+        const vp = await loc.getAttribute('data-viewport');
+        if ((mobile || vp !== null) && vp !== requested.join('x'))
+          throw Error(name+': expected data-viewport="'+requested.join('x')+'"');
+        await loc.evaluate(el => {
+          for (const container of [document.documentElement, document.body]) {
+            container.style.margin = container.style.padding = '0';
+          }
+          document.body.style.display = 'block';
+          for (const other of document.querySelectorAll('[data-artboard]')) {
+            if (other !== el) other.style.setProperty('display','none','important');
+          }
+          el.style.margin = '0';
+          scrollTo(0,0);
+        });
+        await waitAssets(p);
+        await assertViewport(p,requested,name);
+        for (const font of await p.evaluate(()=>[...document.fonts].filter(f=>f.status==='loaded')
+          .map(f=>f.family+' ('+f.weight+')'))) fonts.add(font);
+        const metrics = await extractBoardMetrics(loc);
+        metrics.details=await p.evaluate(interfaceDetails).catch(()=>null);
+        const bounds = await loc.boundingBox();
+        if (!bounds || Math.abs(bounds.x) > .5 || Math.abs(bounds.y) > .5 ||
+            metrics.width !== requested[0] || metrics.height !== requested[1])
+          errors.push(name+': expected a '+requested.join('x')+' board at 0,0, got '+JSON.stringify(bounds));
+        if (!spec || name === 'spec-hero' || name === 'spec-mobile') {
+          metrics.firstScreen = await loc.evaluate(firstScreen,{board:true});
+          for (const issue of metrics.firstScreen.issues) errors.push(name+': '+issue);
+          for (const warning of metrics.firstScreen.warnings) console.warn(name+': '+warning);
         }
-        document.body.style.display = 'block';
-        for (const other of document.querySelectorAll('[data-artboard]')) {
-          if (other !== el) other.style.setProperty('display','none','important');
-        }
-        el.style.margin = '0';
-        scrollTo(0,0);
-      });
-      await waitAssets(p);
-      await assertViewport(p,requested,name);
-      for (const font of await p.evaluate(()=>[...document.fonts].filter(f=>f.status==='loaded')
-        .map(f=>f.family+' ('+f.weight+')'))) fonts.add(font);
-      const metrics = await extractBoardMetrics(loc);
-      const bounds = await loc.boundingBox();
-      if (!bounds || Math.abs(bounds.x) > .5 || Math.abs(bounds.y) > .5 ||
-          metrics.width !== requested[0] || metrics.height !== requested[1])
-        errors.push(name+': expected a '+requested.join('x')+' board at 0,0, got '+JSON.stringify(bounds));
-      if (!spec || name === 'spec-hero' || name === 'spec-mobile') {
-        metrics.firstScreen = await loc.evaluate(firstScreen,{board:true});
-        for (const issue of metrics.firstScreen.issues) errors.push(name+': '+issue);
-        for (const warning of metrics.firstScreen.warnings) console.warn(name+': '+warning);
-      }
-      const png = join(outDir, name+'.png');
-      const bytes = await p.screenshot({path:png});
-      const sha256 = createHash('sha256').update(bytes).digest('hex');
-      if (!spec && seen.has(sha256)) errors.push(name+': identical rendering to '+seen.get(sha256));
-      seen.set(sha256,name);
-      redlines.artboards[name] = {png,sha256,...metrics};
-      console.log('Rendered '+name+' '+metrics.width+'x'+metrics.height+' -> '+png);
-    } finally { await p.close(); }
+        const png = join(outDir, name+'.png');
+        const bytes = await p.screenshot({path:png});
+        const sha256 = createHash('sha256').update(bytes).digest('hex');
+        if (!spec && seen.has(sha256)) errors.push(name+': identical rendering to '+seen.get(sha256));
+        seen.set(sha256,name);
+        redlines.artboards[name] = {png,sha256,...metrics};
+        console.log('Rendered '+name+' '+metrics.width+'x'+metrics.height+' -> '+png);
+      } finally { await p.close(); }
+    }
+    redlines.loadedFonts = [...fonts];
   }
-  redlines.loadedFonts = [...fonts];
   // Failed candidates remain as diagnostic frames only. Never present an invalid set.
   if (hash() !== sourceHash) errors.push('Source changed during capture');
   if (errors.length) throw Error(errors.join('\n'));
-  if (!spec) {
+  const openings=Object.entries(redlines.artboards).filter(([,f])=>f.firstScreen);
+  if (openings.length) {
+    redlines.interfaceNotes=editPrompts(Object.fromEntries(openings.filter(([,f])=>f.details).map(([k,f])=>[k,f.details])));
+    if (openings.some(([,f])=>!f.details)) redlines.interfaceNotes.push('Some style samples were unavailable. Inspect the opening PNGs.');
+    for (const note of redlines.interfaceNotes) console.warn('Inspect: '+note);
+  }
+  if (!spec && !roughs && (!study || directions || heroes)) {
+    const ids = ['a','b','c'].filter(c=>redlines.artboards['concept-'+c]);
+    redlines.critiqueKey = critique(outDir,ids,c=>({
+      phone:'concept-'+c+'-mobile.png', desktop:'concept-'+c+'.png',
+      ...(heroes ? {short:c+'-m-short.png',laptop:c+'-d-short.png'} : {})
+    }));
+    console.log('First look, numbered pairs only -> '+join(outDir,'critique'));
+    for (const [view,suffix,width] of [['phone','-mobile',390],['desktop','',1440]]) {
+      const file=view+'-lineup.png';
+      const rows=ids.map(c=>({file:'concept-'+c+suffix+'.png',label:c.toUpperCase(),width}));
+      await sheet(browser,outDir,file,rows,ids.length,Math.min(1,1590/(width*ids.length)));
+      redlines[view+'Lineup']=join(outDir,file);
+    }
     await comparison(browser,redlines.artboards);
     redlines.comparison = join(outDir,'comparison.png');
     console.log('Compare desktop and phone -> '+redlines.comparison);

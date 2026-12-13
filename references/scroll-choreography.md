@@ -1,67 +1,26 @@
-# Interactive Scroll Choreography & Motion System
+# Motion in context
 
-Use this guide only when movement makes the content or action easier to understand. Leave static work still. For a multi-stop sequence mark `<html data-qa-scroll="multi">`. The bundled stages and pan rails are detected automatically. Inspect both the middle and the exit on desktop and phone.
+Start with the unanimated sequence. What relationship is hard to follow between two particular frames? Decide what should stay still, what can change and when the visitor has learned enough to move on. Try the motion and the still cut at the same offsets. Keep the one that best explains the change without slowing the task.
 
----
+For example, preserve a detail's position while the surrounding frame reveals its scale, or carry a selected line into a compact review. Make the motion specific to the material. The landing, reading and correction states deserve as much care as the entrance. Small hover, focus, press and selection feedback belongs in drafts too. A short page may be complete with those alone.
 
-## 1. One Physical Motion Verb
+## Direct the transition
 
-Derive **one physical motion verb** from the winning concept (e.g., *unfolding paper*, *sliding press-plate*, *settling stone*, *opening shutter*, *turning folio*).
-- **Shared Easing Family:** Use one primary deceleration curve (e.g., `cubic-bezier(0.22, 1, 0.36, 1)`) for entrances and scrubbed feel.
-- **Proportional Timing:** Entrances settle calmly (`420–780ms`); **exits are always faster than entrances** (`180–240ms`) so the interface never feels sluggish.
-- **Compositor Only:** Animate only `transform`, `opacity`, and `clip-path`. Never `transition: all` or layout properties (`width`, `height`, `top`, `left`).
+- Sketch the entry, meaningful middle and exit on both devices. A long pinned section costs real reading distance. If it only makes the same photo bigger, try a short transition in flow. Reserve additional scroll for additional information. Keep the subject recognisable through the crop.
+- Use native scrolling and responsive input. Never gate reading on finishing an animation. Keep type in its frame and hold still where someone is making a comparison. Give an interruption, a quick reversal and a direct anchor landing the same attention as a smooth downward pass.
+- Prefer CSS for simple changes. Animate specific properties such as `transform` and `opacity`. Check the cost of masks and filters. Avoid `transition: all`, layout transitions and transitions on scroll-controlled transforms. Choose timing for this distance and action. Repeating a flourish on every entry makes it harder to find a change of state.
+- For a multi-stop sequence mark `<html data-qa-scroll="multi">`. The bundled stages and pan rails are detected automatically. Inspect `m-sequence.png` and `d-sequence.png`. Sampled style changes can come from navigation or an unrelated reveal. Watch the intended transition live at reading speed, then quickly in reverse. Inspect the same path with reduced motion.
 
----
+## Implementation
 
-## 2. 3-Tier Modern Driver Strategy (Lightest Tool First)
+- Use `@supports (animation-timeline: view())` for progressive native CSS effects. The page must remain complete without them.
+- Use `assets/atelier-engine.js` for cached geometry, `--sc-p` and `--scroll-p`. For custom behaviour see `AtelierEngine.onScroll(fn)`, `createSpring(opts)` and `onIdle(el, fn)`. Check ancestors for sticky positioning and unintended scroll containers. Prefer `overflow-x: clip` to hiding overflow on the root.
+- A `[data-sc-stage]` can swap `[data-sc-scene]` panels using `[data-sc-step]`. Fill the sticky frame intentionally, leave room for navigation and size the track to what changes. Remove unused travel and collapse the track when sticky content cannot fit. A `[data-sc-pan]` rail needs real overflow and a native touch or stacked alternative.
+- Drive a crop or position with `[data-scroll-var]`. Check `[data-sc-words]` masks for descenders and legibility throughout. Keep essential words readable from the start. Limit `[data-reveal]`, `[data-curtain]` and `[data-line-draw]` to secondary content. Test a direct load halfway down the page.
+- Reserve `[data-parallax]` or `[data-drift]` for meaningful depth with safe crop margins. Keep hover effects behind a fine-pointer check. Never hide essential controls on touch or move keyboard focus during scroll.
 
-1. **Tier 1 — Native CSS Scroll-Driven Animations:**
-   Use `@supports (animation-timeline: view())` (or `scroll()`) for pure-compositor reveals, aperture clip-paths, and progress hairlines where progressive enhancement suffices.
-2. **Tier 2 — `atelier-engine.js` (`js/engine.js`):**
-   Single-rAF, cached-geometry scroll driver providing deterministic `--sc-p` (`0..1`), `--scroll-p`, and `travel(sp)` for sticky multi-beat stages (`[data-sc-stage]`), horizontal pan rails (`[data-sc-pan]`), scrubbed word reveals (`[data-sc-words]`), curtains, hairline draws, and parallax/drift without layout thrashing.
-3. **Tier 3 — Bespoke Signature JS (`js/site.js`):**
-   Use `AtelierEngine.onScroll(fn)`, `AtelierEngine.createSpring(opts)`, and `AtelierEngine.onIdle(el, fn)` to choreograph the site's custom interactive artifact or signature scroll moment.
+## Review
 
-*Note:* `html, body` must use `overflow-x: clip` (never `overflow-x: hidden`) so `position: sticky` stages work reliably.
+Make the opening readable at frame zero. Resolve every change before the subject leaves view. For reduced motion remove spatial movement, delays and excess travel while preserving all information, structural transforms, keyboard access and state changes. Avoid resetting intentional rotations or positioning on unrelated elements. Check both a fresh reduced-motion load and a preference change while moving.
 
----
-
-## 3. The 9 Scroll & Pointer Devices + Restraint Law
-
-Choose the fewest devices that explain the change. Reuse a gesture for the same action. Keep reading areas still.
-
-| Device | Hook / Mechanism | Craft & Safety Rule |
-| :--- | :--- | :--- |
-| **`pin`** | `[data-sc-stage]` (`position: sticky` inside `180–220svh` track) | **Viewport-Fill Law:** The sticky inner stage MUST fill `100svh` (`min-height: 100svh; align-content: center`) where beats cross-fade or swap full-stage plates in place — NEVER put a short 3-card row at the top of a tall track (causes empty vertical voids!). Clears fixed header (`scroll-margin-top >= 88px` or `html.nav-away`). |
-| **`pan`** | `[data-sc-pan]` horizontal track driven by vertical scroll | Desktop only when `scrollWidth > innerWidth`; mobile collapses to `overflow-x: auto; scroll-snap-type: x mandatory`. |
-| **`scrub`** | `[data-scroll-var]` / CSS `view()` driving `--sc-p` | Continuous `clip-path` aperture, scale (`1.06 -> 1`), or surface tint shift. |
-| **`kinetic`** | `[data-sc-words]` word/line reveal | Always add `padding-bottom: 0.08em` on overflow masks to protect descenders. Keep unlit `.sc-w` legible (`opacity: 0.38–0.45`, never invisible) and fully lit (`1.0`) by mid-viewport. |
-| **`parallax`** | `[data-parallax="<px>"]` layered depth (`10–30%` delta) | **NEVER** put `transition: transform` on scrubbed/parallax elements (causes rubber-banding). |
-| **`reveal`** | `[data-reveal]`, `[data-curtain]`, `[data-line-draw]` | One-shot `IntersectionObserver`; never hide above-the-fold hero elements. |
-| **`drift`** | `[data-drift="<px>"]` subtle horizontal counter-drift | Pair opposing directions (`+18` / `-14`) on documentary diptychs. |
-| **`stage`** | `[data-hover-stage]` / pointer preview | Ignore `pointerType === 'touch'`; guard hover with `@media (hover: hover) and (pointer: fine)`. |
-| **`ambient`** | `AtelierEngine.onIdle(el, fn)` subtle rest motion | Automatically pauses when offscreen and disables under `reduced-motion`. |
-
----
-
-## 4. The Cue Contract (Zero Broken States)
-
-1. **Hero Greets at `y = 0`:** Primary headline, subcopy, CTA, and hero image are 100% visible on frame 0 (`LCP < 2.5s`). If the hero uses a sticky stage, it starts **complete** at `y = 0` and evolves on scroll.
-2. **Clean Act Resolution:** Every middle `pin` or `pan` chapter completes its transition before leaving the viewport — never leave text half-clipped or mid-crossfade at the end of a track.
-3. **Zero Hijacking & Zero Focus Stealing:** Native scroll remains sovereign (no wheel-jacking, no mandatory full-page `scroll-snap` on `html`). Never programmatically call `.focus()` on scroll.
-4. **Full `prefers-reduced-motion: reduce` Collapse:** Drop all spatial movement, parallax, pan-jacking, and transition delays; preserve instant visibility (`opacity: 1 !important; transform: none !important; clip-path: none !important;`).
-
----
-
-## 5. Required `DESIGN.md` Motion Inventory Table
-
-Add these fields to the section plan in `DESIGN.md`, alongside desktop and mobile layouts. These rows illustrate individual choices. Never use them as a page template.
-
-```markdown
-| Chapter / Element | Role | Device | Scroll / Trigger Range | Transform / Clip / Var | Reduced-Motion State |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| Hero frame & title | Lead | `parallax` | `y: 0 -> 100vh` | `translate3d(0, calc(var(--sc-p) * -24px), 0)` | Static at `y = 0`, full opacity |
-| Manifesto heading | Support | `kinetic` | `view() entry 15% -> cover 45%` | `[data-sc-words]` opacity + `translateY` | Instant full sentence, `opacity: 1` |
-| Process chapter | Lead | `pin` | `[data-sc-stage]` `220svh` | `--sc-p` drives 3 beat crossfades | Stacked readable beats |
-| Practical colophon | Static | `static` | `—` | `none` | Unchanged |
-```
+For meaningful motion record the element, purpose, trigger or travel range, moving property and reduced state alongside the section plan in `DESIGN.md`. Omit an inventory of routine CSS feedback.

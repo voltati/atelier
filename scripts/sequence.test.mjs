@@ -1,0 +1,263 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { copyFileSync, mkdirSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { launch } from './lib/pw.mjs';
+import { interfaceDetails, editPrompts, lostLabel } from './lib/interface-details.mjs';
+import { compareOpening } from './lib/visual-review.mjs';
+import { overview, sequence, stops } from './lib/sequence.mjs';
+
+function workspace(t) {
+  const dir=mkdtempSync(join(tmpdir(),'atelier page '));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  return dir;
+}
+
+function render(dir, name, html) {
+  const file=join(dir,name+'.html');
+  writeFileSync(file,html);
+  const stdout=execFileSync(process.execPath,[join(import.meta.dirname,'render-board.mjs'),file],
+    {cwd:dir,encoding:'utf8',stdio:'pipe'});
+  return JSON.parse(readFileSync(stdout.match(/Redlines written -> (.+)/)[1]));
+}
+
+function size(file) {
+  const png=readFileSync(file);
+  return [png.readUInt32BE(16),png.readUInt32BE(20)];
+}
+
+const start='<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1">'+
+  '<title>Studies</title><style>html{scroll-behavior:smooth}body{margin:0}article,header,section{display:flow-root}'+
+  'header{height:100svh;background:purple;color:white}button{padding:18px}'+
+  'section{height:650px;background:orange}footer{height:250px}'+
+  '@media(max-width:500px){section{height:860px}}</style>';
+
+const study=(name,title,content='Evidence')=>'<article data-sequence="'+name+'"><header><h1>'+title+
+  '</h1><p data-hero-detail>An introduction</p><button data-hero-cta>Explore</button></header>'+
+  '<section data-study-focus><p>'+content+'</p></section><footer>Exit</footer></article>';
+
+function checkCritique(data, names, small) {
+  const parent=dirname(data.comparison);
+  const root=join(parent,'critique');
+  assert.deepEqual(Object.values(data.critiqueKey).sort(),names);
+  assert.deepEqual(readdirSync(root).sort(),Object.keys(data.critiqueKey).sort());
+  for (const [label,name] of Object.entries(data.critiqueKey)) {
+    assert.match(label,/^0[1-3]$/);
+    const views={phone:'concept-'+name+'-mobile.png', desktop:'concept-'+name+'.png',
+      ...(small ? {short:name+'-m-short.png',laptop:name+'-d-short.png'} : {})};
+    assert.deepEqual(readdirSync(join(root,label)).sort(),Object.keys(views).map(k=>k+'.png').sort());
+    for (const [view,file] of Object.entries(views)) {
+      assert.deepEqual(readFileSync(join(root,label,view+'.png')),readFileSync(join(parent,file)));
+    }
+  }
+}
+
+test('scroll samples cover short pages, overlap and include the actual end within a budget',()=>{
+  assert.deepEqual(stops(500,844),[0]);
+  assert.deepEqual(stops(845,844),[0,1]);
+  const full=stops(8978,844);
+  assert.equal(full[0],0);
+  assert.equal(full.at(-1),8978-844);
+  assert.ok(full.every((v,i)=>!i || v>full[i-1] && v-full[i-1]<=676));
+  const long=stops(100000,900);
+  assert.equal(long.length,24);
+  assert.equal(long.at(-1),99100);
+});
+
+test('free roughs capture the full sheet without qualifying as opening pairs',t=>{
+  const dir=workspace(t);
+  const proof=render(dir,'roughs',start+'<div style="height:1190px">Free studies</div>');
+  assert.deepEqual(size(proof.roughs.png),[1440,1190]);
+  assert.equal(proof.roughs.width,1440);
+  assert.equal(proof.roughs.height,1190);
+  assert.match(proof.roughs.sha256,/^[a-f0-9]{64}$/);
+  assert.deepEqual(proof.artboards,{});
+  assert.equal(proof.critiqueKey,undefined);
+  assert.equal(proof.comparison,undefined);
+  assert.throws(()=>render(dir,'sketchboard',start+'Free studies'),err=>/Expected exactly once/.test(err.stderr));
+});
+
+test('responsive directions produce six openings and isolated full pages, including the view beyond the fold',t=>{
+  const dir=workspace(t);
+  const data=render(dir,'directions',start+study('a','North')+study('b','East')+study('c','South','Last'));
+  assert.equal(Object.keys(data.artboards).length,6);
+  assert.equal(Object.keys(data.studies).length,6);
+  checkCritique(data,['a','b','c'],false);
+  assert.equal(data.artboards['concept-c'].firstScreen.headline,'South');
+  assert.deepEqual(size(data.artboards['concept-a-mobile'].png),[390,844]);
+  assert.deepEqual(size(data.artboards['concept-b'].png),[1440,900]);
+  assert.deepEqual(size(data.studies['b-m'].png),[390,1954]);
+  assert.deepEqual(size(data.studies['a-d'].png),[1440,1800]);
+  assert.deepEqual(size(data.studies['c-d'].focus.png),[1440,900]);
+  assert.equal(data.studies['c-m'].reduced,true);
+  assert.ok(data.studies['a-m'].focus.y>0);
+  assert.match(data.reviewNotes.join(),/same focus frame/);
+  assert.ok(size(data.continuations)[1]<size(data.pageComparison)[1]);
+  assert.ok(existsSync(data.comparison) && existsSync(data.focusComparison));
+});
+
+test('concept critique accepts two or three opening pairs and keeps short screens at their real sizes',t=>{
+  const dir=workspace(t);
+  const challenge=readFileSync(join(import.meta.dirname,'../references/kite/heroes.html'),'utf8');
+  const duel=render(dir,'heroes',challenge);
+  assert.deepEqual(size(duel.comparison),[1016,960]);
+  checkCritique(duel,['a','b'],true);
+  assert.equal(size(duel.phoneLineup)[0],824);
+  assert.ok(existsSync(duel.desktopLineup));
+  assert.deepEqual(size(duel.compact['a-m'].png),[320,568]);
+  assert.deepEqual(size(duel.compact['b-d'].png),[1280,720]);
+  assert.equal(duel.artboards['concept-b'].firstScreen.headline,'Up in the air');
+  assert.equal(Object.keys(duel.artboards).length,4);
+  assert.equal(duel.pageComparison,undefined);
+  assert.ok(existsSync(duel.shortComparison));
+  const initial=render(dir,'heroes',start+study('a','East')+study('b','North')+study('c','West'));
+  assert.equal(Object.keys(initial.artboards).length,6);
+  assert.deepEqual(size(initial.comparison),[1016,1430]);
+  assert.ok(existsSync(duel.comparison));
+  assert.throws(()=>render(dir,'heroes',start+study('b','No alternatives')),err=>/heroes.html needs/.test(err.stderr));
+});
+
+test('a visual edit can isolate a single responsive view, with no fabricated continuation',t=>{
+  const dir=workspace(t);
+  const data=render(dir,'sequence',start+'<article data-sequence="one"><p data-study-focus>Only view</p></article>');
+  assert.equal(data.continuations,undefined);
+  assert.equal(data.critiqueKey,undefined);
+  assert.deepEqual(size(data.artboards['one-m'].png),[390,844]);
+  assert.equal(data.artboards['one-d'].focus.y,0);
+  assert.ok(existsSync(data.comparison));
+});
+
+test('bad names, missing focus and unqualified responsive openings cannot produce a successful study',t=>{
+  const dir=workspace(t);
+  for (const [name,markup,reason] of [
+    ['sequence',study('../escape','A'),/unique data-sequence/],
+    ['sequence',study('a','A')+study('a','B'),/unique data-sequence/],
+    ['sequence',study('a','A').replace('data-study-focus',''),/one visible decision/],
+    ['sequence',study('a','A').replace('<footer>','<footer data-study-focus>'),/one visible decision/],
+    ['directions',study('a','A'),/three sibling/],
+    ['directions',study('a','A')+study('b','A')+study('c','C').replace('data-hero-cta',''),/identical rendering/]
+  ]) {
+    assert.throws(()=>render(dir,name,start+markup),error=>{
+      assert.match(error.stderr,reason);
+      if (reason.source==='identical rendering') {
+        assert.match(error.stderr,/Missing or hidden \[data-hero-cta\]/);
+        const run=dirname(error.stdout.match(/Rendered concept-a .* -> (.+)/)[1]);
+        assert.equal(existsSync(join(run,'comparison.png')),false);
+        assert.equal(existsSync(join(run,'redlines.json')),false);
+      }
+      return true;
+    });
+  }
+});
+
+test('a clean overview returns to the origin and leaves sticky layers, skip link and smooth CSS untouched',async t=>{
+  const dir=workspace(t), browser=await launch();
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,reducedMotion:'reduce'});
+  await page.setContent(start+'<a href="#end" style="position:absolute;left:-600px">Skip</a>'+
+    '<nav style="position:sticky;top:0;background:teal;height:100px">Menu</nav>'+
+    '<main style="height:2400px">Gallery</main><footer id="end">End</footer>');
+  const before=await page.screenshot({fullPage:true});
+  await page.evaluate(()=>scrollTo({top:1630,behavior:'instant'}));
+  const file=join(dir,'flat.png');
+  const info=await overview(page,file);
+  assert.equal(info.reduced,true);
+  assert.equal(info.top,0);
+  assert.equal(info.left,0);
+  assert.equal(info.viewportHeight,844);
+  assert.ok(before.equals(readFileSync(file)));
+  assert.deepEqual(await page.evaluate(()=>[
+    getComputedStyle(document.documentElement).scrollBehavior,
+    getComputedStyle(document.querySelector('nav')).position,
+    document.activeElement.tagName]),['smooth','sticky','BODY']);
+});
+
+test('ordered frames surface a narrow crop, long section and unrelated route as review notes',async t=>{
+  const dir=workspace(t), browser=await launch();
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  const svg=encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300"><rect width="300" height="300" fill="blue"/></svg>');
+  const image='<img style="width:300px;height:60px;object-fit:cover" src="data:image/svg+xml,'+svg+'">';
+  await page.setContent(start+'<main><a href="#visit" data-hero-cta>Visit</a>'+
+    '<section style="height:2650px"><h2>All works</h2>'+image+'<div hidden>'+image+'</div>'+
+    '<button data-qa-flow>Swap</button></section></main><footer id="visit">Visit</footer>');
+  const run=await sequence(page,dir,'m');
+  assert.equal(run.frames[0].y,0);
+  assert.equal(run.frames[0].crops.length,1);
+  assert.equal(run.frames[0].crops[0].retained,20);
+  assert.deepEqual(run.frames[0].headings,['All works']);
+  assert.ok(run.frames.every(f=>existsSync(join(dir,f.file))));
+  assert.ok(existsSync(join(dir,run.contact)));
+  assert.equal(run.frames.at(-1).y+844,run.frames.at(-1).height);
+  assert.equal(run.notes.filter(x=>x.includes('crop retains')).length,1);
+  assert.match(run.notes.join(),/outside the tested flow/);
+  assert.match(run.notes.join(),/All works spans/);
+  assert.equal(await page.evaluate(()=>scrollY),0);
+});
+
+test('interface prompts describe visible controls and broad grounds without vetoing an opening',async t=>{
+  const browser=await launch({headless:true});
+  t.after(()=>browser.close());
+  const p=await browser.newPage({viewport:{width:390,height:844}});
+  await p.setContent(start+'<style>body{background:#ffefd1}.round{border-radius:999px;background:red;width:190px;height:48px}</style>'+
+    '<button class="round" data-hero-cta>Pick a time</button><button class="round" hidden>Closed</button>'+
+    '<div style="width:48px" class="round">X</div><div style="margin-top:1000px" class="round">Later</div>');
+  const info=await p.evaluate(interfaceDetails);
+  assert.deepEqual(info.pills,[{primary:true,label:'Pick a time'}]);
+  assert.equal(info.warmGround,'#ffefd1');
+  const notes=editPrompts({'a.png':info,'b.png':info});
+  assert.equal(notes.length,2);
+  assert.match(notes.join(),/Pick a time/);
+  await p.addStyleTag({content:'body{background:white}.round{border-radius:3px}aside{background:#ffefd1;height:100px}'});
+  await p.evaluate(()=>document.body.prepend(document.createElement('aside')));
+  assert.deepEqual(editPrompts({next:await p.evaluate(interfaceDetails)}),[]);
+  await p.addStyleTag({content:'body{background:oklch(96% 0.03 85)}'});
+  assert.ok((await p.evaluate(interfaceDetails)).warmGround);
+});
+
+test('the earlier opening sits beside the live one at equal CSS scale outside blind evidence',async t=>{
+  const dir=workspace(t);
+  const browser=await launch({headless:true});
+  t.after(()=>browser.close());
+  const src=join(dir,'prior'), current=join(dir,'evidence');
+  mkdirSync(src);mkdirSync(current);
+  for (const [view,file,width,height] of [['phone','mhero',390,844],['desktop','dhero',1440,900]]) {
+    const p=await browser.newPage({viewport:{width,height},deviceScaleFactor:2});
+    await p.setContent('<h1>Reference</h1>');
+    await p.screenshot({path:join(src,view+'.png')});
+    await p.setContent('<h1>Live</h1>');
+    await p.screenshot({path:join(current,file+'.png'),scale:'css'});
+    await p.close();
+  }
+  assert.deepEqual(await compareOpening(browser,src,dir),['phone.png','desktop.png']);
+  assert.deepEqual(readdirSync(current).sort(),['dhero.png','mhero.png']);
+  assert.equal(size(join(dir,'opening-review','phone.png'))[0],824);
+  assert.equal(size(join(dir,'opening-review','desktop.png'))[0],2924);
+  copyFileSync(join(src,'phone.png'),join(src,'short.png'));
+  await assert.rejects(()=>compareOpening(browser,src,dir),/320×568/);
+  await assert.rejects(()=>compareOpening(browser,join(dir,'no-such-proof'),dir),/numbered critique/);
+});
+
+test('a changing action can lose its label on hover or after touch',async t=>{
+  const browser=await launch({headless:true});
+  t.after(()=>browser.close());
+  for (const touch of [false,true]) {
+    const p=await browser.newPage({isMobile:touch,hasTouch:touch});
+    await p.setContent('<style>button{color:navy;background:white}button:hover,button[aria-pressed=true]{background:navy}</style>'+
+      '<button onclick="this.setAttribute(\'aria-pressed\',\'true\')"><span>See both</span></button>');
+    const control=p.locator('button');
+    assert.equal(await control.evaluateAll(lostLabel),undefined);
+    if (touch) await control.tap();
+    else await control.hover();
+    assert.equal(await control.evaluateAll(lostLabel),'See both');
+    await control.evaluate(el=>el.style.background='linear-gradient(red, navy)');
+    assert.equal(await control.evaluate(lostLabel),undefined);
+    await control.evaluate(el=>el.style.background='white');
+    assert.equal(await control.evaluateAll(lostLabel),undefined);
+    await control.evaluate(el=>el.remove());
+    assert.equal(await control.evaluateAll(lostLabel),undefined);
+    await p.close();
+  }
+});

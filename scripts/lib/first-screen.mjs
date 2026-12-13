@@ -51,7 +51,7 @@ export function firstScreen(root, { board = false } = {}) {
           const r = range.getBoundingClientRect();
           if (!r.width || !r.height) continue;
           const hit = document.elementFromPoint(r.x+r.width/2, r.y+r.height/2);
-          if (!node.contains(hit)) warnings.push(label+' may be covered near “'+word.slice(0,32)+'”');
+          if (hit && !node.contains(hit)) warnings.push(label+' may be covered near “'+word.slice(0,32)+'”');
         }
       }
     }
@@ -79,7 +79,7 @@ export function firstScreen(root, { board = false } = {}) {
     if (r.width < 24 || r.height < 24) warnings.push('Small primary action, aim for 44px per side');
     if (!board && (!action.matches('a[href],button,summary,input,[role=button]') ||
         action.matches(':disabled,[aria-disabled=true]'))) issues.push('Mark an enabled control with data-hero-cta');
-    if (![.5, .25, .75].some(x => action.contains(document.elementFromPoint(r.left + x*r.width, r.top + r.height/2))))
+    if (r.bottom>0 && r.top<innerHeight && ![.5, .25, .75].some(x => action.contains(document.elementFromPoint(r.left + x*r.width, r.top + r.height/2))))
       issues.push('Primary action obstructed or unreachable');
   }
 
