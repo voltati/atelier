@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { launch } from './lib/pw.mjs';
 import { interfaceDetails, editPrompts, lostLabel } from './lib/interface-details.mjs';
+import { pairOrder, sharedFrame } from './lib/hero-pairs.mjs';
 import { compareOpening } from './lib/visual-review.mjs';
 import { overview, sequence, stops } from './lib/sequence.mjs';
 
@@ -40,6 +41,13 @@ const study=(name,title,content='Evidence')=>'<article data-sequence="'+name+'">
 
 function checkCritique(data, names, small) {
   const parent=dirname(data.comparison);
+  const pairs=pairOrder(Object.keys(data.critiqueKey));
+  assert.equal(data.pairs.length,pairs.length*2);
+  assert.deepEqual(readdirSync(join(parent,'pairs')).sort(),data.pairs.map(f=>f.split('/').at(-1)).sort());
+  for(const name of data.pairs){
+    const [w,h]=size(join(parent,name));
+    assert.ok(w>440 && h>300 && w<1150 && h<560);
+  }
   const root=join(parent,'critique');
   assert.deepEqual(Object.values(data.critiqueKey).sort(),names);
   assert.deepEqual(readdirSync(root).sort(),Object.keys(data.critiqueKey).sort());
@@ -68,7 +76,9 @@ test('scroll samples cover short pages, overlap and include the actual end withi
 
 test('free roughs capture the full sheet without qualifying as opening pairs',t=>{
   const dir=workspace(t);
-  const proof=render(dir,'roughs',start+'<div style="height:1190px">Free studies</div>');
+  const proof=render(dir,'roughs',start+'<div style="height:1190px">Caffè · À bientôt</div>'+
+    '<script>document.documentElement.dataset.direction=document.querySelector("div").textContent</script>');
+  assert.equal(proof.direction,'Caffè · À bientôt');
   assert.deepEqual(size(proof.roughs.png),[1440,1190]);
   assert.equal(proof.roughs.width,1440);
   assert.equal(proof.roughs.height,1190);
@@ -86,6 +96,11 @@ test('responsive directions produce six openings and isolated full pages, includ
   assert.equal(Object.keys(data.studies).length,6);
   checkCritique(data,['a','b','c'],false);
   assert.equal(data.artboards['concept-c'].firstScreen.headline,'South');
+  assert.match(data.reviewNotes.join(),/All three titles and actions/);
+  assert.equal(sharedFrame(data.artboards,'desktop'),true);
+  data.artboards['concept-c'].firstScreen.action.box[0]+=300;
+  assert.equal(sharedFrame(data.artboards,'desktop'),false);
+  assert.equal(sharedFrame(data.artboards,'phone'),true);
   assert.deepEqual(size(data.artboards['concept-a-mobile'].png),[390,844]);
   assert.deepEqual(size(data.artboards['concept-b'].png),[1440,900]);
   assert.deepEqual(size(data.studies['b-m'].png),[390,1954]);
@@ -117,6 +132,28 @@ test('concept critique accepts two or three opening pairs and keeps short screen
   assert.deepEqual(size(initial.comparison),[1016,1430]);
   assert.ok(existsSync(duel.comparison));
   assert.throws(()=>render(dir,'heroes',start+study('b','No alternatives')),err=>/heroes.html needs/.test(err.stderr));
+});
+
+test('a single-screen challenge preserves the winner without duplicate votes',t=>{
+  const dir=workspace(t);
+  const two=start+study('a','East')+study('b','North');
+  const challenger=view=>study('c','West').replace('<article','<article data-challenge="'+view+'"');
+  for (const view of ['desktop','phone']) {
+    const data=render(dir,'heroes',two+challenger(view));
+    assert.deepEqual(data.challenge,{view,base:'a',variant:'c'});
+    for (const [format,suffix,short] of [['desktop','','-d'],['phone','-mobile','-m']]) {
+      const fixed=format!==view;
+      assert.equal(data.pairs.filter(f=>f.startsWith('pairs/'+format)).length,fixed?1:3);
+      for (const [records,prefix,end] of [[data.artboards,'concept-',suffix],[data.compact,'',short]]) {
+        const prior=records[prefix+'a'+end],trial=records[prefix+'c'+end];
+        assert.equal(prior.sha256===trial.sha256,fixed);
+        assert.equal(trial.inheritedFrom,fixed?'a':undefined);
+        assert.ok(existsSync(trial.png) && trial.png!==prior.png);
+      }
+    }
+  }
+  assert.throws(()=>render(dir,'heroes',two+challenger('bad')),err=>/Use data-challenge/.test(err.stderr));
+  assert.throws(()=>render(dir,'heroes',two+challenger('desktop').replace('West','East')),err=>/identical rendering/.test(err.stderr));
 });
 
 test('a visual edit can isolate a single responsive view, with no fabricated continuation',t=>{
@@ -260,4 +297,28 @@ test('a changing action can lose its label on hover or after touch',async t=>{
     assert.equal(await control.evaluateAll(lostLabel),undefined);
     await p.close();
   }
+});
+
+test('a set of three compares every unordered pair exactly once with equal left and right exposure',()=>{
+  const keys=['01','02','03'], pairs=pairOrder(keys);
+  for(const side of [0,1]) assert.deepEqual(pairs.map(r=>r[side]).sort(),keys);
+  assert.deepEqual(pairs.map(r=>[...r].sort().join()).sort(),['01,02','01,03','02,03']);
+  assert.deepEqual(pairOrder(['02','01']),[['02','01']]);
+  assert.throws(()=>pairOrder(['01']),/two or three/);
+});
+
+test('a repairable opening stays visible for critique without passing the technical review',t=>{
+  const dir=workspace(t);
+  const html=start+study('a','East')+study('b','North').replace('data-hero-cta','');
+  assert.throws(()=>render(dir,'heroes',html),error=>{
+    assert.match(error.stderr,/Missing or hidden/);
+    const run=dirname(error.stdout.match(/Rendered concept-a .* -> (.+)/)[1]);
+    const file=JSON.parse(readFileSync(join(run,'repair.json')));
+    assert.equal(file.passed,false);
+    assert.deepEqual(Object.values(file.critiqueKey).sort(),['a','b']);
+    assert.ok(existsSync(join(run,'repair-pairs','phone-1.png')));
+    assert.ok(existsSync(join(run,'repair-pairs','desktop-1.png')));
+    for (const name of ['comparison.png','redlines.json','pairs']) assert.equal(existsSync(join(run,name)),false);
+    return true;
+  });
 });

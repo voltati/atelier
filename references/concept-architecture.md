@@ -22,18 +22,18 @@ Start rough. Use the real words, rough crops, relative section heights and the a
 - When the first attempts lean on the same trick, put it aside for one study. Enlarge an overlooked detail, remove the supposed centrepiece, or find a stronger contrast in the material. Avoid importing an entire style for a trade. A quiet idea can take a real risk.
 - Compose on the phone immediately. If the idea depends on a panorama, pointer or two simultaneous columns, discover its thumb-scale equivalent while there is still time to change direction.
 
-## Qualify one pair at a time
+## Diagnose the picture before discarding it
 
-View the phone and desktop separately before seeing any competing option. A single failure rejects the pair. Keep the failed render as a diagnostic only. Replace the premise or composition, then review the new pixels. Apply this even for a quick demo.
+First choose what is worth developing in the [anonymous comparisons](concept-critique.md#first-look). Reopen the originals separately at reading size. Use these questions to locate what needs repair. One bad crop, an awkward word or an unclear control rules out the current rendering for presentation. Keep the strong idea in play. If the premise itself is generic, false or depends on unavailable material, spend the effort on another discovery.
 
-1. **Silhouette.** Ignore the actual image, name, typeface, colours, badges and effects. If the geometry is a self-contained sales pitch beside an independent visual, reject it. Shifting the ratio, reversing the sides or tilting the object leaves the same structure. A vertical sequence on a phone must preserve a distinctive relationship and make a deliberate change for that screen.
-2. **Substitution.** Replace the product with an unrelated one, then imagine the closest competitor. Which specific spatial or editorial decision breaks in each case? If changing the words and dropping in another image is enough, reject. An impressive drawing can still sit in a generic image slot.
+1. **Silhouette.** Ignore the actual image, name, typeface, colours, badges and effects. If the geometry is a self-contained sales pitch beside an independent visual, redraw the relationship. Shifting the ratio, reversing the sides or tilting the object leaves the same structure. A vertical sequence on a phone must preserve a distinctive relationship and make a deliberate change for that screen.
+2. **Substitution.** Replace the product with an unrelated one, then imagine the closest competitor. Which specific spatial or editorial decision breaks in each case? If changing the words and dropping in another image is enough, return to the subject. An impressive drawing can still sit in a generic image slot.
 3. **First glance.** Identify the subject, relevant context and next action from the phone image alone. Use a fresh reviewer when available. Record their actual answers or label your own reading as a self-check. If essential information is lost, repair it and render again.
 4. **Subtraction.** Temporarily remove the loudest decoration. Can you still explain why the principal elements relate this way? Delete distractions. If only styling made the idea distinctive, recompose.
 
 In `DESIGN.md` cite the actual frame, the evidence, what the eye finds first and second, the phone change and the consequence of substitution. Keep it short. “Bold”, “nice typography” and “different from B” tell the next designer too little.
 
-## Compare the survivors
+## Compare the complete directions
 
 Use the [concept critique](concept-critique.md) before choosing. Carry the ideas into three responsive `sequence.html` studies. See the [rendering instructions](tooling-contract.md#responsive-page-studies). Start just below the opening. Compare the real contents at approximate lengths. Save detail for the selected direction. Avoid filling a page just to make a strip look long.
 
@@ -44,6 +44,8 @@ Inspect `focus-pairs.png` first, then `page-pair.png`. For a comparison of compl
 After selection, put the actual contents into the winning strip. Find the weakest **adjacent** screens. Include entry and exit, a realistic busy state, and the last useful detail. Where does interest fall away, the wrong thing become important, or the visitor have to reconstruct a relationship?
 
 Make a falsifiable prediction, change one major decision and render both versions. Set `data-study-focus` on the same decision in each. Use the same evidence, words, scale and viewport. Change how **a full frame and its neighbour** relate. A new colour, a trail of small illustrations, a different button, or an extra label in an unchanged layout is a finishing pass. Try removing a whole boundary, changing which facts are seen simultaneously or making the result itself the dominant image. Preserve the useful mechanics.
+
+For a choice people compare, inspect the phone **at the actual landing after the primary action**. Which alternatives and their differences can be seen together? If art or repeated context pushes the second choice out of sight, compare that arrangement with one where the image sits beside the distinguishing detail. Keep hit areas large and any useful identifying image recognisable. Open two different results in succession. Can each stand alone with its identity, consequences and essential conditions? Remove cues that now refer to the wrong choice.
 
 For example, a seed catalogue has a grid of flowers followed by six rows of flowering months. Adding tiny flower pictures to those rows might help recognition. A stronger experiment lets the visitor see which blooms actually overlap on the same stretch of a season. Set the flowers at recognisable scale, anchor them to the dates and keep the labels aligned. Recompose around the overlap on a phone. Compare against the simple list for both beauty and ease of finding a single variety. The list might win.
 

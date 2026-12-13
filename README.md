@@ -26,9 +26,9 @@ node scripts/render-board.mjs references/kite/roughs.html --out "$proofs"
 node scripts/render-board.mjs references/kite/heroes.html --out "$proofs"
 ```
 
-Open `roughs.png` first. In the second run folder open `phone-lineup.png`, `desktop-lineup.png` and `short-comparison.png`. Which composition would you remember? Which reads faster on a phone? The [critique guide](references/concept-critique.md) explains the edit and the compromise.
+Open `roughs.png` first. In the second run folder choose between the two pictures in `pairs/phone-1.png`. Then open `pairs/desktop-1.png` and decide again. See `short-comparison.png` for the compact versions. Which composition would you remember? Which reads faster on a phone? The [critique guide](references/concept-critique.md) explains the edit and the compromise.
 
-For a fresh critique, start with the numbered images under `critique/` in the comparison folder. They keep related views together and hide the source labels until you look up the key in `redlines.json`.
+For a fresh critique, give the reviewer only `pairs/` and the full-size numbered images under `critique/` in the comparison folder. They keep related views together and hide the source labels until you look up the key in `redlines.json`.
 
 ## Try it
 

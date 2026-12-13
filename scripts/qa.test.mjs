@@ -51,3 +51,22 @@ for (const build of [false,true]) test('preserve last successful '+(build?'build
   assert.equal(run('second',true),latest);
   assert.equal(frame(),'second');
 });
+
+test('label associations accept literal unquoted IDs and still catch missing names', t=>{
+  const dir=temp(t);
+  writeFileSync(join(dir,'index.html'),`<html lang="it"><body><main>
+    <label for=when>Data</label><input id=when type=date>
+    <input id='person[0]'><label for = "person[0]">Nome</label>
+    <label>Note<textarea></textarea></label>
+    <select aria-label='Sede'></select><input type=hidden>
+    <input id=unlabelled data-id=when>
+    <input id='person0'><input id=When>
+    <input id=empty aria-label="">
+    </main></body></html>`);
+  // This minimal fragment also trips unrelated page checks.
+  assert.throws(()=>execFileSync(process.execPath,[join(import.meta.dirname,'design-lint.mjs'),'--dir',dir,'--json'],{stdio:'pipe'}),err=>{
+    const issues=JSON.parse(err.stdout).fails.filter(s=>s.startsWith('Form control'));
+    assert.deepEqual(issues.map(s=>s.split(' ')[2]),['#unlabelled','#person0','#When','#empty']);
+    return true;
+  });
+});

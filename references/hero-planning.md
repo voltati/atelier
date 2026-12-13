@@ -23,18 +23,35 @@ Let one rough come from the phone's tall frame. Do a quick counterexperiment on 
 
 If a short line unlocks a picture, test it **beside** the picture. A duration can explain the distance between marks. A local turn of phrase can change how someone reads a familiar sign. Say the line aloud. Remove it and look again. Protect the words that make the image mean something on both screens. Cut an explanation of how clever the design is.
 
-## Choose three scenes to develop
+## Where is the leap?
 
-Describe each promising picture in one concrete sentence you could draw from. Leave out style names and adjectives. Which detail carries it? What would you actually miss if it disappeared? If they all reduce to the same sentence, find another event. Follow the strongest real discoveries, including a quiet, strange or inconvenient one. Don't reserve a slot for a safe fallback.
+Put the most obvious picture beside the strangest promising one. Imagine a viewer retelling each without the headline. A picture can be beautifully made and still do no more than illustrate a noun. Look for an unexpected, truthful connection. What would change how the visitor sees that subject? What belongs to this project so completely that a competitor could never use the picture?
 
-For each contender settle these decisions **in the picture** before refining the interface.
+If the strongest discovery is buried in a rough, develop it first. Give it the best source material and type. Resolve the detail that could make it extraordinary **before** making the conventional candidate more polished. A difficult join might deserve most of the design time. A quiet photograph may need only a devastatingly precise crop and four good words. Loudness, clutter or an unexplained visual puzzle earn nothing.
 
-1. **First sight.** Where should the eye land? Size and crop for that, including the space that gives the subject its shape. Make one choice strong enough to recognise from across a room.
-2. **Second reading.** What will someone notice a moment later that changes the first reading or makes it more rewarding? Give it room to be discovered. Avoid explaining away the surprise with an extra caption.
-3. **First action.** Use real words. Place the control where the eye naturally arrives. For a time-sensitive task put the first usable answer in reach. A moving reveal must have a beautiful, intelligible still and cannot hold the action hostage.
-4. **Phone invention.** What can portrait framing do **better**? A previously distant mark can meet the thumb. A repeated action might read vertically like music. Keep the decisive relationship and recompose its surroundings. Plan the short phone while you can still change the idea.
+Try to make the words and the image need each other. Put the literal line next to one line that changes the reading of the same scene. Which unlocks it? Can you take half the words away? Try an entirely silent image with the facts directly beside the action. Keep the version that creates the most vivid and honest impression. Preserve approved wording.
 
-Draw the three full pairs on `sketchboard.html`. Give the least conventional idea the same quality of type, material and finish as the safest. Test the most fragile junction at actual size, especially on the phone. Follow the [concept critique](concept-critique.md) before choosing. Keep the best phone and desktop studies within reach throughout the build.
+## Give each idea its own first ten seconds
+
+For each promising scene start on an empty canvas. Set the first thing the eye should see, then the thing it should discover. Decide where the hand would naturally go next. Let the actual schedule, product, choice or sample take that place when it helps. An action can be a time, a name or an object a visitor can use. Make its function legible and accessible. Keep urgent answers within reach.
+
+In another composition, begin with a different scale, point of view or time in the story. Draw the three paths your eye takes. If every one starts on a title, visits a centrepiece and ends on the same button, show the hardest idea without that arrangement. Shared navigation is fine. A common frame needs a reason in the work.
+
+Design one direction from portrait first. Decide what the narrow view gets to reveal, do or withhold that a wide picture cannot. Recompose for the shorter phone, too. When the idea unfolds over time, draw the first and next moment. The still must work with motion disabled. Preserve the subject, purpose and action across sizes.
+
+## Earn the width, earn the close-up
+
+Build the wide study from the outside in. Before placing a headline, discover two things in the material that can change the meaning of each other. Put real distance between them. What crosses that interval? Try a look and what it finds, a cause and its effect, two states of one object, a word that completes an image or the difference between two real outcomes. Let tension, light, negative space or the visitor’s own action connect them. Find a place for the name and action inside the composition. Everything must still belong to one picture.
+
+Cover the sides. Can you tell exactly the same story? A backdrop, mirrored ornament and moving a centred block a few pixels all leave the same event intact. Change the event. Give the wide candidate as much craft as the favourite. If a centred image wins on impact, keep it. A relationship may live in the space itself. Extra objects need to earn their place.
+
+On the phone, get close enough for a gesture, a texture, a word or a change to register that could never dominate the wide frame. Which instant should the viewer arrive in? The first movement down the page can reveal what caused it. Check the still and the landing after the action.
+
+## Finish the difficult centimetre
+
+Before committing, open the key passage at reading size and push just that relationship further. For lettering, change individual spacing or the shape of one line. For a photograph, try the instant a silhouette crosses the words against one where light separates them. For illustration, make the physical cues agree. Where is the weight, what occludes what and where does the light fall? For a tool, change a real input and follow the result. Inspect the edges, the focal point and what happens just outside the crop.
+
+Compare the rough with the polished study side by side. Say the verb in the first picture. Does it still happen in the second? A shape **cutting through** another can become two separate shapes **near** each other as soon as the lettering goes in. Restore the original contact, scale or timing and move the surrounding elements first. Carry the stronger version through the [concept critique](concept-critique.md).
 
 ## See a sheet
 

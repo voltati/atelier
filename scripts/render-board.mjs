@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { interfaceDetails, editPrompts } from './lib/interface-details.mjs';
 import { sheet } from './lib/sequence.mjs';
 import { critique } from './lib/critique.mjs';
+import { makePairs, sharedFrame } from './lib/hero-pairs.mjs';
 import { renderStudies } from './lib/studies.mjs';
 import { firstScreen } from './lib/first-screen.mjs';
 import { workflow } from './lib/version.mjs';
@@ -71,7 +72,7 @@ const sourceHash = hash();
 
 function startServer(targetDir) {
   return new Promise((res, rej) => {
-    const srv = spawn('python3', [join(scriptsDir, 'serve.py'), targetDir, '0'], {
+    const srv = spawn('python3', [join(scriptsDir, 'serve.py'), targetDir, '0', '--study-utf8'], {
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     let out = '';
@@ -255,6 +256,16 @@ try {
     source: htmlPath, serveRoot, timestamp:new Date().toISOString(),
     rootTokens:await extractRootTokens(page), loadedFonts:[], artboards:{}, errors,
   };
+  if (study) {
+    const choices=await page.locator('[data-sequence][data-challenge]').evaluateAll(items=>
+      items.map(el=>[el.dataset.sequence,el.dataset.challenge]));
+    if (choices.length) {
+      const [[id,view]]=choices;
+      if (!heroes || choices.length!==1 || id!=='c' || !['desktop','phone'].includes(view))
+        throw Error('Use data-challenge="desktop" or "phone" only on c in heroes.html');
+      redlines.challenge={view,base:'a',variant:id};
+    }
+  }
   // A contact sheet for experiments before the work has a layout. Deliberately
   // free of the markers, viewport pairs and geometry rules for a real opening.
   if (roughs) {
@@ -324,20 +335,43 @@ try {
   }
   // Failed candidates remain as diagnostic frames only. Never present an invalid set.
   if (hash() !== sourceHash) errors.push('Source changed during capture');
-  if (errors.length) throw Error(errors.join('\n'));
+  const ids = ['a','b','c'].filter(c=>redlines.artboards['concept-'+c]);
+  const conceptPass=!spec && !roughs && (!study || directions || heroes);
+  const blindKey=()=>critique(outDir,ids,c=>({
+    phone:'concept-'+c+'-mobile.png', desktop:'concept-'+c+'.png',
+    ...(heroes ? {short:c+'-m-short.png',laptop:c+'-d-short.png'} : {})
+  }));
+  if (errors.length) {
+    // A clipped word in an ambitious sketch should not end the discussion.
+    // Keep diagnostic comparisons separate. Never certify a failed board.
+    const faultCount=Object.values(redlines.artboards).reduce((n,b)=>n+(b.firstScreen?.issues.length||0),0);
+    if ((pass==='sketchboard' || heroes) && ids.length>=2 && faultCount===errors.length) {
+      const key=blindKey();
+      await makePairs(browser,outDir,redlines.artboards,key,'repair-pairs',redlines.challenge);
+      writeFileSync(join(outDir,'repair.json'),JSON.stringify({passed:false,critiqueKey:key,challenge:redlines.challenge,errors},null,2));
+      console.warn('For repair only, rerender before selection -> '+join(outDir,'repair-pairs'));
+    }
+    throw Error(errors.join('\n'));
+  }
   const openings=Object.entries(redlines.artboards).filter(([,f])=>f.firstScreen);
   if (openings.length) {
     redlines.interfaceNotes=editPrompts(Object.fromEntries(openings.filter(([,f])=>f.details).map(([k,f])=>[k,f.details])));
     if (openings.some(([,f])=>!f.details)) redlines.interfaceNotes.push('Some style samples were unavailable. Inspect the opening PNGs.');
     for (const note of redlines.interfaceNotes) console.warn('Inspect: '+note);
   }
-  if (!spec && !roughs && (!study || directions || heroes)) {
-    const ids = ['a','b','c'].filter(c=>redlines.artboards['concept-'+c]);
-    redlines.critiqueKey = critique(outDir,ids,c=>({
-      phone:'concept-'+c+'-mobile.png', desktop:'concept-'+c+'.png',
-      ...(heroes ? {short:c+'-m-short.png',laptop:c+'-d-short.png'} : {})
-    }));
-    console.log('First look, numbered pairs only -> '+join(outDir,'critique'));
+  if (conceptPass) {
+    redlines.critiqueKey=blindKey();
+    redlines.pairs=await makePairs(browser,outDir,redlines.artboards,redlines.critiqueKey,'pairs',redlines.challenge);
+    console.log('Judge the pictures in pairs -> '+join(outDir,'pairs'));
+    console.log('Check full-size numbered openings -> '+join(outDir,'critique'));
+    if (pass==='sketchboard' || directions) {
+      redlines.reviewNotes??=[];
+      for (const view of ['phone','desktop']) if (sharedFrame(redlines.artboards,view)) {
+        const note=view+' · All three titles and actions sit in similar places. Does the same arrangement actually serve three different ideas? Check the pictures before changing anything.';
+        redlines.reviewNotes.push(note);
+        console.warn('Inspect: '+note);
+      }
+    }
     for (const [view,suffix,width] of [['phone','-mobile',390],['desktop','',1440]]) {
       const file=view+'-lineup.png';
       const rows=ids.map(c=>({file:'concept-'+c+suffix+'.png',label:c.toUpperCase(),width}));

@@ -1,7 +1,7 @@
 // A responsive study compares real page lengths and a chosen point of tension.
 // Use simple HTML at natural height. The CSS determines what happens on phone.
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { copyFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { interfaceDetails } from './interface-details.mjs';
 import { firstScreen } from './first-screen.mjs';
@@ -25,6 +25,23 @@ export async function renderStudies({browser,open,waitAssets,names,outDir,redlin
   const sha=file=>createHash('sha256').update(readFileSync(join(outDir,file))).digest('hex');
   for (const name of names) for (const mobile of [true,false]) {
     const key=name+(mobile?'-m':'-d'), device=mobile?'Phone':'Desktop';
+    const challenge=redlines.challenge;
+    if (challenge && name===challenge.variant && challenge.view!==device.toLowerCase()) {
+      // Preserve the actual winner, including its compact view. A single-format
+      // challenger does not have to fake a change on the opposite screen.
+      const suffix=mobile?'-mobile':'', code=mobile?'-m':'-d';
+      const keep=(record,file)=>{
+        const png=join(outDir,file);
+        copyFileSync(record.png,png);
+        return {...record,png,inheritedFrom:challenge.base};
+      };
+      redlines.artboards['concept-'+name+suffix]=keep(redlines.artboards['concept-'+challenge.base+suffix],
+        'concept-'+name+suffix+'.png');
+      const file=key+'-short.png';
+      const held=redlines.compact[key]=keep(redlines.compact[challenge.base+code],file);
+      compact.push({file,width:held.width,label:name+' / retained from '+challenge.base});
+      continue;
+    }
     const p=await open(mobile,key);
     try {
       await p.evaluate(id=>{

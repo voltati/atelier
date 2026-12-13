@@ -12,6 +12,12 @@ class H(h.SimpleHTTPRequestHandler):
         pass
 
 
+# Quick study sheets may omit <meta charset>. Limit this override to the
+# board renderer so real-site QA still sees missing encoding declarations.
+if '--study-utf8' in sys.argv[3:]:
+    H.extensions_map = {**H.extensions_map, '.html': 'text/html; charset=utf-8'}
+
+
 port = int(sys.argv[2]) if len(sys.argv) > 2 else 4411
 srv = h.ThreadingHTTPServer(('127.0.0.1', port), f.partial(H, directory=sys.argv[1]))
 actual_port = srv.server_address[1]

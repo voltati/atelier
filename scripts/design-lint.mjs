@@ -83,18 +83,32 @@ const visibleHtml = html
 const visibleText = visibleHtml.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 
 check(!/<[^>]*class=["'][^"']*\bmbar\b[^"']*["'][^>]*aria-hidden=["']true["']/i.test(visibleHtml), 'Visible .mbar action bar must not carry aria-hidden="true"');
-// Form control labels
-const controlMatches = visibleHtml.match(/<(?:input|textarea|select)\b[^>]*>/gi) || [];
-for (const tag of controlMatches) {
-  if (/<input\b[^>]*type=["'](?:hidden|radio|checkbox|submit|button)["']/i.test(tag)) continue;
-  if (/\baria-label(?:ledby)?=/i.test(tag)) continue;
-  const idm = tag.match(/\bid=["']([^"']+)["']/i);
-  const hasFor = idm ? new RegExp(`<label\\b[^>]*for=["']${idm[1]}["']`, 'i').test(visibleHtml) : false;
-  // Also allow direct wrapping <label> ... <input ...> </label>
-  const idx = visibleHtml.indexOf(tag);
-  const before = visibleHtml.slice(Math.max(0, idx - 240), idx);
-  const wrapped = /<label\b[^>]*>(?![\s\S]*<\/label>)[\s\S]*$/i.test(before);
-  check(hasFor || wrapped, `Form control ${idm ? `#${idm[1]}` : tag.slice(0, 48)} lacks an explicit <label> or aria-label`);
+// Form control labels. Match attribute names separately so data-id and
+// quoted text cannot stand in for an id. Compare literal, case-sensitive IDs.
+const labelTargets = new Set();
+const controls = [];
+let wrappingLabel;
+const formTags = /<(\/?label|input|textarea|select)(?=\s|>)(?:[^"'>]|"[^"]*"|'[^']*')*>/gi;
+for (const [tag, name] of visibleHtml.replace(/<!--[\s\S]*?-->/g, '').matchAll(formTags)) {
+  const type = name.toLowerCase();
+  if (type === '/label') { wrappingLabel = undefined; continue; }
+  const attributes = new Map();
+  for (const [, key, double, single, plain] of tag.matchAll(/\s+([^\s"'<>/=]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/g)) {
+    attributes.set(key.toLowerCase(), double ?? single ?? plain);
+  }
+  if (type === 'label') {
+    wrappingLabel = attributes;
+    if (attributes.get('for')) labelTargets.add(attributes.get('for'));
+    continue;
+  }
+  if (type === 'input' && /^(hidden|radio|checkbox|submit|button)$/i.test(attributes.get('type'))) continue;
+  if (attributes.get('aria-label')?.trim() || attributes.get('aria-labelledby')?.trim()) continue;
+  const id = attributes.get('id');
+  const wrapped = wrappingLabel && !wrappingLabel.has('for');
+  controls.push({ tag, id, wrapped });
+}
+for (const { tag, id, wrapped } of controls) {
+  check(labelTargets.has(id) || wrapped, `Form control ${id ? `#${id}` : tag.slice(0, 48)} lacks an explicit <label> or aria-label`);
 }
 
 // Semantic button / ARIA guards (catches critical axe aria-allowed-attr and nameless buttons statically)
