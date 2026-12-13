@@ -1,0 +1,43 @@
+// Throttled phone LCP, like the jury's phone: 390x844 at 2x, 4x CPU, ~1.6 Mbps, 150 ms latency.
+// node lcp.mjs <url> [--runs 3] [--resources]
+// Prints FCP, LCP (median of runs) and the LCP element; --resources lists what loaded when.
+import { launch, PHONE } from './lib/pw.mjs';
+
+const args = process.argv.slice(2);
+const url = args.find((a) => !a.startsWith('--'));
+const runs = +(args[args.indexOf('--runs') + 1] || 0) || (args.includes('--runs') ? 3 : 1);
+const showRes = args.includes('--resources');
+if (!url) { console.error('usage: lcp.mjs <url> [--runs 3] [--resources]'); process.exit(1); }
+
+const b = await launch();
+const results = [];
+for (let i = 0; i < runs; i++) {
+  const ctx = await b.newContext(PHONE);
+  const p = await ctx.newPage();
+  const cdp = await ctx.newCDPSession(p);
+  await cdp.send('Network.enable');
+  await cdp.send('Network.setCacheDisabled', { cacheDisabled: true });
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+  await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 150, downloadThroughput: (1.6 * 1024 * 1024) / 8, uploadThroughput: (750 * 1024) / 8 });
+  await p.addInitScript(() => {
+    window.__lcp = [];
+    new PerformanceObserver((l) => l.getEntries().forEach((e) => window.__lcp.push({
+      t: Math.round(e.startTime), el: e.element ? `${e.element.tagName.toLowerCase()}${e.element.className ? `.${String(e.element.className).trim().replace(/\s+/g, '.')}` : ''}` : '?', url: (e.url || '').split('/').pop(),
+    }))).observe({ type: 'largest-contentful-paint', buffered: true });
+  });
+  await p.goto(url, { waitUntil: 'load' });
+  await p.waitForTimeout(4000);
+  const r = await p.evaluate(() => ({
+    lcp: window.__lcp.at(-1),
+    fcp: Math.round((performance.getEntriesByName('first-contentful-paint')[0] || {}).startTime || 0),
+    res: performance.getEntriesByType('resource').map((x) => [x.name.split('/').pop().split('?')[0], Math.round(x.startTime), Math.round(x.responseEnd), x.transferSize]),
+  }));
+  results.push(r);
+  await ctx.close();
+}
+await b.close();
+results.sort((a, b2) => (a.lcp?.t || 0) - (b2.lcp?.t || 0));
+const mid = results[Math.floor(results.length / 2)];
+const verdict = !mid.lcp ? 'no LCP' : mid.lcp.t < 2500 ? 'good' : mid.lcp.t < 4000 ? 'needs work' : 'poor';
+console.log(`FCP ${mid.fcp} ms | LCP ${mid.lcp?.t ?? '?'} ms (${verdict}) on ${mid.lcp?.el}${mid.lcp?.url ? ` ${mid.lcp.url}` : ''}${runs > 1 ? ` | runs: ${results.map((r) => r.lcp?.t).join(', ')}` : ''}`);
+if (showRes) for (const [n, s, e, sz] of mid.res.sort((a, b2) => a[2] - b2[2])) console.log(`  ${String(s).padStart(5)} → ${String(e).padStart(5)} ms  ${String(Math.round(sz / 1024)).padStart(4)} KB  ${n}`);

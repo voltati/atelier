@@ -1,0 +1,309 @@
+#!/usr/bin/env node
+// Renders Figma-style HTML artboards ([data-artboard="<name>"]) into crisp PNGs + redlines.json
+// Usage: node scripts/render-board.mjs SITE/_work/sketchboard.html [--out SITE/_work/boards] [--root <dir>]
+
+import { createHash } from 'node:crypto';
+import { readFileSync, mkdtempSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { firstScreen } from './lib/first-screen.mjs';
+import { workflow } from './lib/version.mjs';
+import { assertViewport } from './lib/evidence.mjs';
+import { launch } from './lib/pw.mjs';
+
+const selfPath = realpathSync(fileURLToPath(import.meta.url));
+const scriptsDir = dirname(selfPath);
+
+const args = process.argv.slice(2);
+let htmlArg = '';
+let outArg = '';
+let rootArg = '';
+for (let i = 0; i < args.length; i++) {
+  if (args[i] === '--out' && args[i + 1]) outArg = args[++i];
+  else if (args[i] === '--root' && args[i + 1]) rootArg = args[++i];
+  else if (!args[i].startsWith('-') && !htmlArg) htmlArg = args[i];
+}
+
+if (!htmlArg) {
+  console.error('Usage: node scripts/render-board.mjs <path/to/board.html> [--out <dir>] [--root <dir>]');
+  process.exit(2);
+}
+
+const htmlPath = resolve(htmlArg);
+if (!existsSync(htmlPath)) {
+  console.error(`Missing HTML file: ${htmlPath}`);
+  process.exit(2);
+}
+
+let serveRoot;
+if (rootArg) {
+  serveRoot = resolve(rootArg);
+} else {
+  const parent = dirname(htmlPath);
+  serveRoot = basename(parent) === '_work' ? dirname(parent) : parent;
+}
+
+const relUrlPath = relative(serveRoot, htmlPath).split('\\').join('/');
+if (relUrlPath.startsWith('..')) {
+  console.error(`HTML file (${htmlPath}) must be inside serve root (${serveRoot}). Pass --root to override.`);
+  process.exit(2);
+}
+
+const boards = outArg ? resolve(outArg) : join(dirname(htmlPath), 'boards');
+mkdirSync(boards, { recursive: true });
+const pass = basename(htmlPath,'.html');
+const spec = pass === 'spec-board';
+const expected = spec ? ['spec-hero','spec-artifact','spec-mobile','spec-mobile-flow'] :
+  ['a','b','c'].flatMap(c=>['concept-'+c,'concept-'+c+'-mobile']);
+const outDir = mkdtempSync(join(boards,pass+'-'));
+const hash = () => createHash('sha256').update(readFileSync(htmlPath)).digest('hex');
+const sourceHash = hash();
+
+function startServer(targetDir) {
+  return new Promise((res, rej) => {
+    const srv = spawn('python3', [join(scriptsDir, 'serve.py'), targetDir, '0'], {
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let out = '';
+    let err = '';
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (!settled) { settled = true; srv.kill('SIGTERM'); rej(new Error(`serve.py timeout: ${err || out}`)); }
+    }, 8000);
+    srv.stdout.on('data', (d) => {
+      out += d.toString();
+      const m = out.match(/READY\s+(\d+)/);
+      if (m && !settled) { settled = true; clearTimeout(timer); res({ srv, port: Number(m[1]) }); }
+    });
+    srv.stderr.on('data', (d) => { err += d.toString(); });
+    srv.on('exit', (code) => {
+      if (!settled) { settled = true; clearTimeout(timer); rej(new Error(`serve.py exited ${code}: ${err}`)); }
+    });
+  });
+}
+
+const { srv, port } = await startServer(serveRoot);
+const targetUrl = `http://127.0.0.1:${port}/${relUrlPath}`;
+
+const waitAssets = async (page) => {
+  await page.evaluate(async () => {
+    await Promise.all([...document.fonts].map(font=>font.load()));
+    await document.fonts.ready;
+    await Promise.all([...document.images].map(img=>{ img.loading='eager'; return img.decode(); }));
+  });
+  await page.waitForTimeout(200);
+};
+
+const extractRootTokens = (page) => page.evaluate(() => {
+  const tokens = {};
+  for (const sheet of [...document.styleSheets]) {
+    let rules;
+    try { rules = sheet.cssRules; } catch { continue; }
+    for (const rule of [...rules]) {
+      if (rule.type === CSSRule.STYLE_RULE && /:root\b/.test(rule.selectorText || '')) {
+        for (const prop of [...rule.style]) {
+          if (prop.startsWith('--')) tokens[prop] = rule.style.getPropertyValue(prop).trim();
+        }
+      }
+    }
+  }
+  return tokens;
+});
+
+const extractBoardMetrics = (loc) => loc.evaluate((el) => {
+  const r = el.getBoundingClientRect();
+  const s = getComputedStyle(el);
+
+  // Scoped authored CSS custom properties on this artboard (preserves oklch(), clamp(), etc.)
+  const scopedTokens = {};
+  for (const prop of [...el.style]) {
+    if (prop.startsWith('--')) scopedTokens[prop] = el.style.getPropertyValue(prop).trim();
+  }
+  for (const sheet of [...document.styleSheets]) {
+    let rules;
+    try { rules = sheet.cssRules; } catch { continue; }
+    for (const rule of [...rules]) {
+      if (rule.type !== CSSRule.STYLE_RULE || !rule.selectorText) continue;
+      let matches = false;
+      try { matches = el.matches(rule.selectorText); } catch { continue; }
+      if (!matches) continue;
+      for (const prop of [...rule.style]) {
+        if (prop.startsWith('--')) scopedTokens[prop] = rule.style.getPropertyValue(prop).trim();
+      }
+    }
+  }
+
+  // Deduplicated typography specs (no arbitrary 24-node truncation)
+  const typography = [];
+  const seenType = new Set();
+  for (const node of el.querySelectorAll('h1, h2, h3, h4, p, a, button, li, figcaption, [data-redline]')) {
+    const ns = getComputedStyle(node);
+    if (ns.display === 'none' || ns.visibility === 'hidden') continue;
+    const text = (node.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 60);
+    if (!text) continue;
+    const sig = `${node.tagName}|${node.className || ''}|${ns.fontFamily}|${ns.fontSize}|${ns.fontWeight}|${ns.color}`;
+    if (seenType.has(sig)) continue;
+    seenType.add(sig);
+    typography.push({
+      tag: node.tagName.toLowerCase(),
+      className: node.className || '',
+      fontFamily: ns.fontFamily,
+      fontSize: ns.fontSize,
+      lineHeight: ns.lineHeight,
+      fontWeight: ns.fontWeight,
+      letterSpacing: ns.letterSpacing,
+      color: ns.color,
+      text,
+    });
+  }
+
+  // Deduplicated grid/flex layout tracks (no arbitrary 16-node truncation)
+  const layout = [];
+  const seenLayout = new Set();
+  for (const node of [el, ...el.querySelectorAll('*')]) {
+    const ns = getComputedStyle(node);
+    if (ns.display === 'grid' || ns.display === 'inline-grid' || ns.display === 'flex') {
+      const sig = `${node.tagName}|${node.className || ''}|${ns.display}|${ns.gridTemplateColumns}|${ns.gap}|${ns.padding}`;
+      if (seenLayout.has(sig)) continue;
+      seenLayout.add(sig);
+      layout.push({
+        tag: node.tagName.toLowerCase(),
+        className: node.className || '',
+        display: ns.display,
+        gridTemplateColumns: ns.gridTemplateColumns,
+        gap: ns.gap,
+        padding: ns.padding,
+      });
+    }
+  }
+
+  const bgSet = new Set();
+  const fgSet = new Set();
+  for (const node of [el, ...el.querySelectorAll('*')]) {
+    const ns = getComputedStyle(node);
+    if (ns.backgroundColor && ns.backgroundColor !== 'rgba(0, 0, 0, 0)' && ns.backgroundColor !== 'transparent') {
+      bgSet.add(ns.backgroundColor);
+    }
+    if (ns.color) fgSet.add(ns.color);
+  }
+
+  return {
+    width: Math.round(r.width),
+    height: Math.round(r.height),
+    viewport: { width: window.innerWidth, height: window.innerHeight, dpr: window.devicePixelRatio },
+    backgroundColor: s.backgroundColor,
+    color: s.color,
+    fontFamily: s.fontFamily,
+    fontSize: s.fontSize,
+    lineHeight: s.lineHeight,
+    tokens: scopedTokens,
+    palette: { backgrounds: [...bgSet], colors: [...fgSet] },
+    typography,
+    layout,
+  };
+});
+
+// Review A/B/C together at equal scale. The originals stay available for type and crop inspection.
+async function comparison(browser, artboards) {
+  const page = await browser.newPage({viewport:{width:1016, height:1430}});
+  try {
+    const img = name => '<img height="450" alt="' + name + '" src="data:image/png;base64,' +
+      readFileSync(artboards[name].png).toString('base64') + '">';
+    const rows = ['a','b','c'].map(c => '<div>' + c.toUpperCase() + img('concept-'+c) +
+      img('concept-'+c+'-mobile') + '</div>');
+    await page.setContent('<style>body{background:#e5e5e5;color:#333;margin:20px;font:bold 22px system-ui}' +
+      'div{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px}</style>' + rows.join(''));
+    await page.screenshot({path:join(outDir,'comparison.png')});
+  } finally { await page.close(); }
+}
+
+let browser;
+try {
+  browser = await launch({ headless:true });
+  const errors = [];
+  const open = async (mobile, name) => {
+    const viewport = mobile ? {width:390,height:844} : {width:1440,height:900};
+    const p = await browser.newPage({viewport, isMobile:mobile, hasTouch:mobile, deviceScaleFactor:mobile ? 2 : 1});
+    await p.route('**/favicon.ico', route => route.fulfill({status:204}));
+    p.on('pageerror', e => errors.push(name+': '+e.message));
+    p.on('console', m => { if (m.type() === 'error') errors.push(name+': '+m.text()); });
+    await p.goto(targetUrl, {waitUntil:'networkidle',timeout:20000});
+    return p;
+  };
+  const page = await open(false, pass);
+  const names = await page.locator('[data-artboard]').evaluateAll(els=>els.map(e=>e.dataset.artboard));
+  if (names.length !== expected.length || !expected.every(name=>names.includes(name)))
+    throw Error('Expected exactly once: '+expected.join(', ')+'. Found: '+names.join(', '));
+  const redlines = {
+    pass, skill:workflow, sourceHash,
+    direction: await page.locator('html').getAttribute('data-direction') || 'unknown',
+    revision: await page.locator('html').getAttribute('data-revision') || 'unknown',
+    source: htmlPath, serveRoot, timestamp:new Date().toISOString(),
+    rootTokens:await extractRootTokens(page), loadedFonts:[], artboards:{}, errors,
+  };
+  await page.close();
+
+  const seen = new Map(), fonts = new Set();
+  for (const name of expected) {
+    const mobile = name.includes('mobile');
+    const requested = mobile ? [390,844] : [1440,900];
+    // Isolate both sizes. A fixed header or negative bleed on a neighbouring
+    // desktop concept must never paint over the current one.
+    const p = await open(mobile, name);
+    try {
+      const loc = p.locator('[data-artboard="'+name+'"]');
+      const vp = await loc.getAttribute('data-viewport');
+      if ((mobile || vp !== null) && vp !== requested.join('x'))
+        throw Error(name+': expected data-viewport="'+requested.join('x')+'"');
+      await loc.evaluate(el => {
+        for (const container of [document.documentElement, document.body]) {
+          container.style.margin = container.style.padding = '0';
+        }
+        document.body.style.display = 'block';
+        for (const other of document.querySelectorAll('[data-artboard]')) {
+          if (other !== el) other.style.setProperty('display','none','important');
+        }
+        el.style.margin = '0';
+        scrollTo(0,0);
+      });
+      await waitAssets(p);
+      await assertViewport(p,requested,name);
+      for (const font of await p.evaluate(()=>[...document.fonts].filter(f=>f.status==='loaded')
+        .map(f=>f.family+' ('+f.weight+')'))) fonts.add(font);
+      const metrics = await extractBoardMetrics(loc);
+      const bounds = await loc.boundingBox();
+      if (!bounds || Math.abs(bounds.x) > .5 || Math.abs(bounds.y) > .5 ||
+          metrics.width !== requested[0] || metrics.height !== requested[1])
+        errors.push(name+': expected a '+requested.join('x')+' board at 0,0, got '+JSON.stringify(bounds));
+      if (!spec || name === 'spec-hero' || name === 'spec-mobile') {
+        metrics.firstScreen = await loc.evaluate(firstScreen,{board:true});
+        for (const issue of metrics.firstScreen.issues) errors.push(name+': '+issue);
+        for (const warning of metrics.firstScreen.warnings) console.warn(name+': '+warning);
+      }
+      const png = join(outDir, name+'.png');
+      const bytes = await p.screenshot({path:png});
+      const sha256 = createHash('sha256').update(bytes).digest('hex');
+      if (!spec && seen.has(sha256)) errors.push(name+': identical rendering to '+seen.get(sha256));
+      seen.set(sha256,name);
+      redlines.artboards[name] = {png,sha256,...metrics};
+      console.log('Rendered '+name+' '+metrics.width+'x'+metrics.height+' -> '+png);
+    } finally { await p.close(); }
+  }
+  redlines.loadedFonts = [...fonts];
+  // Failed candidates remain as diagnostic frames only. Never present an invalid set.
+  if (hash() !== sourceHash) errors.push('Source changed during capture');
+  if (errors.length) throw Error(errors.join('\n'));
+  if (!spec) {
+    await comparison(browser,redlines.artboards);
+    redlines.comparison = join(outDir,'comparison.png');
+    console.log('Compare desktop and phone -> '+redlines.comparison);
+  }
+  const redlinePath = join(outDir,'redlines.json');
+  writeFileSync(redlinePath, JSON.stringify(redlines,null,2));
+  console.log('Redlines written -> '+redlinePath);
+} finally {
+  srv.kill('SIGTERM');
+  await browser?.close();
+}

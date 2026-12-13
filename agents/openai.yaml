@@ -1,0 +1,4 @@
+interface:
+  display_name: "Atelier"
+  short_description: "Art-direct, build and test responsive static sites"
+  default_prompt: "Use $atelier to design three paired phone and desktop concepts and build the strongest static site."
