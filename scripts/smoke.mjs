@@ -43,6 +43,10 @@ try {
     for (const input of ['mouse','mobile','keyboard'])
       assert.equal(manifest.files.includes('control-'+input+'.png'),flow);
     assert.equal(manifest.passed,true);
+    const report=JSON.parse(readFileSync(join(dir,'.qa',phase+'-latest','impeccable.json')));
+    assert.ok(['clear','findings','unavailable'].includes(report.status));
+    if (report.status!=='unavailable') assert.deepEqual(report.scans.map(s=>s.viewport),['1440x900','390x844']);
+    assert.ok(!manifest.files.includes('impeccable.json'));
     assert.equal(manifest.visualReview,'pending');
     assert.equal(manifest.overviewMode,'reduced-motion');
     assert.equal(metrics.artifact.found,flow);

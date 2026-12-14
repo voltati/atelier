@@ -51,7 +51,33 @@ export function interfaceDetails() {
     }
   }
   const warmGround=[...surfaces].sort((a,b)=>b[1]-a[1]).find(([,samples])=>samples>=25);
-  return {pills,warmGround:warmGround?.[0] || null};
+  // Inspect the visible heading and its immediate context, including styled
+  // spans. Do not infer the font that rendered a particular glyph from CSS.
+  const visible=el=>{
+    if (!el?.checkVisibility({opacityProperty:true,visibilityProperty:true})) return false;
+    const r=el.getBoundingClientRect();
+    return r.width>0 && r.height>0 && r.bottom>0 && r.top<innerHeight && r.right>0 && r.left<innerWidth;
+  };
+  const headings=[];
+  for(const el of document.querySelectorAll('h1,h2,[data-headline]')) {
+    if (!visible(el)) continue;
+    const style=getComputedStyle(el), title=(el.innerText||el.textContent||'').trim().replace(/\s+/g,' ');
+    if (!title || parseFloat(style.fontSize)<24) continue;
+    const label=el.previousElementSibling;
+    let kicker='';
+    if (visible(label) && !label.matches('a,button,nav,header,form') && !label.querySelector('a,button,input')) {
+      const css=getComputedStyle(label), text=(label.innerText||'').trim().replace(/\s+/g,' ');
+      const gap=el.getBoundingClientRect().top-label.getBoundingClientRect().bottom;
+      if (text && text.length<=64 && gap>=-4 && gap<72 && parseFloat(css.fontSize)<=17 &&
+          (css.textTransform==='uppercase' || parseFloat(css.letterSpacing)>=1 ||
+           (text===text.toUpperCase() && text!==text.toLowerCase()))) kicker=text;
+    }
+    const italic=[el,...el.querySelectorAll('em,i,span,strong,b')].some(part=>
+      visible(part) && /^(italic|oblique)/.test(getComputedStyle(part).fontStyle) && part.innerText?.trim());
+    headings.push({primary:el.matches('h1,[data-headline]'),title:title.slice(0,72),
+      family:style.fontFamily.split(',')[0].replace(/["']/g,'').trim(),weight:style.fontWeight,kicker,italic});
+  }
+  return {pills,headings,warmGround:warmGround?.[0] || null};
 }
 
 export function editPrompts(frames) {
@@ -65,6 +91,18 @@ export function editPrompts(frames) {
     notes.push(pill[0]+' · Pill shape around “'+example.label+'”. Compare an action or label composed into the page. Keep the hit area and focus clear.');
   }
   if (warm) notes.push(warm[0]+' · Possible cream ground '+warm[1].warmGround+'. Compare the actual material beside this surface. Does the tint earn this much space?');
+  const headings=entries.flatMap(([key,f])=>(f.headings||[]).map(h=>({key,...h})));
+  const label=headings.find(h=>h.kicker && h.italic) || headings.find(h=>h.kicker);
+  if (label) notes.push(label.key+' · Hide “'+label.kicker+'” above the heading. What information disappears? Keep useful context, cut repetition.');
+  const emphasis=headings.find(h=>h.primary && h.italic);
+  if (emphasis) notes.push(emphasis.key+' · Compare “'+emphasis.title+'” upright with the same artwork. Does italic emphasis change the reading?');
+  for (const suffix of ['', '-mobile']) {
+    const trio=['a','b','c'].map(id=>headings.find(h=>h.primary && h.key==='concept-'+id+suffix));
+    if (trio.every(h=>h && h.family===trio[0].family && h.weight===trio[0].weight)) {
+      notes.push('All three '+(suffix?'phone':'desktop')+' titles specify '+trio[0].family+' at '+trio[0].weight+'. Try one distinct typographic voice, keeping any mandated face.');
+      break;
+    }
+  }
   return notes;
 }
 // Evaluate on a single control (ElementHandle) or a Locator's matches.

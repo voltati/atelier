@@ -9,6 +9,16 @@ Make this judgment before release QA. Give a fresh critic only the first-look qu
 3. **Clarity and craft.** Only now open the matching full-size `critique/NN/` files. What is this for? What would you do? Find the exact crop, letter, join, empty interval or control that weakens each picture. Test any short views. Did the one thing that made the longer opening remarkable survive? Name the weakest part of the favourite and the best part of the alternative.
 4. **Reply.** Give the maker a short recommendation. Separate the picture worth pursuing from the frame ready to show. Would the alternative still win once its rival’s repairable fault was fixed? Say what you want to see tried. Reveal the key only after this verdict.
 
+## Shared choices
+
+After the blind picture vote, name one decision the alternatives never challenged. Cover the artwork. Could the same heading, navigation and actions belong to any business in this category? Uncover it. What part of the typography actually helps you see or understand this subject?
+
+In `heroes.html` put the favourite in A. When a compact label or italic emphasis is visible, check `type-a-d.png` and `type-a-m.png` after the vote. These automatic comparisons conceal the label in place, try upright text, or show both changes. A gap is intentional. Check for new line breaks. These are diagnostic pictures. Only a recomposed, rerendered version can become the chosen design.
+
+If the favourite relies on familiar styling, hold its best image, crop, words and action still. Render a rival in the same study. Remove a redundant eyebrow and its decoration, set automatic emphasis upright or change how the words group. Start with the smallest change that tests the suspicion. Compare at desktop and phone size. Can you spot the offer faster? Did a useful date, location, contrast or distinctive rhythm disappear? Keep the stronger treatment on each screen. Respect approved details. A mandated typeface still allows different scale, weight, pacing and line breaks.
+
+Read the rendered notes as prompts. A shared font or a serif is never a verdict. Record the change tried and the visible reason for keeping or rejecting it in the existing design notes. When the same device recurs down the page, view the headings together and keep labels that add information. If the onward options simply reorder identical blocks, redraw the busiest decision with a different way to read or compare the content.
+
 ## Make the reply visible
 
 Separate **idea** from **finish**. What would be extraordinary if the visible fault were fixed? A cut-off word, a timid scale, a floating label or a bad fold is usually repairable. A familiar arrangement with no connection between its elements needs a new premise. Point to the exact place in the picture. “The subject is too small to recognise when I need it” is more useful than “make everything larger.”

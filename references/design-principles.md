@@ -39,6 +39,8 @@ Look first at the colour row, then the greyscale row. In each, say what you saw 
 
 Give a material, shape or lettering style a precise job. If every image, caption and control is enclosed, try freeing the one that deserves the most space. Look closely at tangencies, near-misses, objects barely touching the edge and careless diagonals. At actual size, make an overlap decisive or open a clear interval. Preserve a surprising move that holds the composition together.
 
+If a contrast finding over artwork contradicts the screenshot, check the final composite. In a disposable view, capture the same frame with just the text fill transparent. Keep the line boxes, blends and image treatment intact. Compare the intended ink with the pixels underneath the letters across the line, especially the weakest patch. Repeat at the other crop. Document any discrepancy and fix real failures. A single CSS colour or an average over the whole picture can mislead.
+
 ## 4. Direct the photographs
 
 Read the image at its native ratio. Choose what has to remain visible, where the eye looks or the action leads, and where text could safely sit. Test the intended crop with actual output dimensions.

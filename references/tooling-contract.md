@@ -76,6 +76,8 @@ For reversible tasks see the [interaction guide](interactive-artifacts.md). The 
 
 For the critique round use `heroes.html` with two responsive opening articles in order `a` and `b`, without the later section. An optional third study `c` is supported. Each successful run preserves its own images. The renderer makes `concept-a.png`, `concept-a-mobile.png` and corresponding pairs, `comparison.png`, plus actual 320×568 and 1280×720 views in `a-m-short.png`, `a-d-short.png` and `short-comparison.png`. The shorter sizes are optical checks at this stage. Inspect the first fold and the headline, then confirm the live result.
 
+If A has a detected eyebrow or italic headline, the renderer also produces `type-a-m.png` and `type-a-d.png` for the relevant sizes. Read `typeStudies` in `redlines.json`. These optional proofs remain outside the blind pairs. Check whether a label provides useful context and whether the emphasis helps the reading before reworking the real composition.
+
 For a single-screen study, keep `a` and `b` complete. Add `<article data-sequence="c" data-challenge="desktop">…</article>` after them in `heroes.html`. Design only the new wide composition in C. The renderer copies A’s phone and short phone into C’s references and compares just A and B on that screen. Use `data-challenge="phone"` to hold A’s desktop and laptop instead. On the changed screen all three compete. The unchanged views are marked `inheritedFrom` in the manifest. An ordinary C without this attribute still needs both views. The new view must render differently. Keep styles scoped so they leave A intact.
 
 Use `sequence.html` for three short continuations without their openings, then again for the visual edit. The optional `directions.html` compares three complete pages. The same responsive markup produces the six opening boards, the full-length strips, the strips below the first fold and the important later view. Three sibling articles in order `a`, `b`, `c` each render alone at 390×844 and 1440×900. Real CSS controls the composition. Set one visible `data-study-focus` per article at each size. Keep IDs unique across the file. Use the chosen language and replace all sample content.
@@ -171,6 +173,12 @@ A successful `manifest.json` records the technical result. `visualReview: "pendi
 ---
 
 ## QA and delivery
+
+### Impeccable on the working site
+
+`studio-qa.mjs` runs the full installed Impeccable detector on the local URL at 1440×900 and 390×844, including draft and build runs. It also checks navigation. Read `impeccable.json` beside the evidence folder for both views, including advisories on clear scans. Verify each finding in context, especially text over images. Recheck affected screens after edits. A rule can fire at one width alone. Inspect the corresponding area on the other screen even when the detector stays silent. Keep the blind reviewer’s first look independent of lint results.
+
+The engine is discovered via `IMPECCABLE_BIN`, the user engine directory (including cached 0.1.24) or PATH. Use a native engine supporting `engine-probe` and `detect --json --viewport`. Nothing is downloaded by QA. Review mode reports findings, errors and unavailable engines separately. Add `--require-impeccable` to block on missing coverage, detector errors or primary findings. Advisory findings remain advisory.
 
 The four gates cover accessibility, layout and performance, local requests and navigation, CSS craft, and live evidence. Define opaque `--ink` and `--ground` colours in `:root`, use in-gamut colours, provide `:focus-visible` and `@media (prefers-reduced-motion: reduce)`, and keep hover changes visible on desktop. A primary link needs a valid destination. Give every control an accessible name. Aim for 44px touch targets. Keep essential information readable at every scroll stop. Set `data-qa-scroll="multi"` on the html element for multi-stage motion.
 

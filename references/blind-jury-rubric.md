@@ -14,6 +14,8 @@ For full sign-off give a fresh reviewer only this rubric and current successful 
 
 Mentally replace imagery and lettering with neutral shapes. Reject a pitch and CTA beside an independent picture or mockup, including mirrored, unequal and decorated splits. Reject a phone that merely restacks it. If substitution of a direct competitor leaves the composition intact, cap Identity at 6.5. If the phone loses the premise, cap Phone at 6.5. If either opening is merely competent, generic or relies on an explanation to feel distinctive, cap Identity at 6.5. A beautiful opening cannot rescue an anonymous middle or an unfinished ending. Cap Whole page at 6.5 if the idea disappears after the opening or the sequence actively obscures the main task.
 
+After the first impression, imagine covering the main image. Which choices in the type, wording and controls still identify this particular work? If several proposals repeat the same weak decision, name it even when the best picture wins easily. Give the maker a specific comparison to try. Respect a deliberate, restrained supporting role for the interface.
+
 Separate **distinctive** from **competent**. What would someone draw from memory in ten seconds? What relationship between two visible things makes that picture work? Find a second image worth keeping after the first scroll. An ornamental echo at tiny scale may carry a palette while losing the very detail that mattered.
 
 A quiet passage may be essential for reading. A plain list can be excellent. Judge whether each decision helps the visitor see, understand or do something. Give no credit for checking boxes, sheer quantity, saturated colour, exaggerated type or animation count.

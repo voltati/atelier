@@ -82,6 +82,10 @@ export async function renderStudies({browser,open,waitAssets,names,outDir,redlin
         console.log('Rendered '+opening+' '+width+'x'+height+' -> '+png);
       }
       if (heroes) {
+        if (name==='a') {
+          try { await typeStudy(browser,p,key,outDir,redlines); }
+          catch (error) { note(key+' · Compare the lettering manually. '+error.message); }
+        }
         await colourStudy({browser,page:p,root,name,key,dir:outDir,redlines,note,waitAssets});
         // A live resize reveals an accidental cut at the first fold.
         // Keep these early optical prompts separate from the final viewport tests.
@@ -129,4 +133,44 @@ export async function renderStudies({browser,open,waitAssets,names,outDir,redlin
   redlines.pageComparison=join(outDir,'page-pair.png');
   if (!directions) redlines.comparison=redlines.pageComparison;
   redlines.focusComparison=join(outDir,'focus-pairs.png');
+}
+
+// Isolate common styling choices after the vote. Temporary screenshot styles
+// leave the approved composition, the blind pairs and the source untouched.
+async function typeStudy(browser,page,key,dir,redlines) {
+  const opening='concept-a'+(key==='a-m'?'-mobile':'');
+  const base=redlines.artboards[opening];
+  const title=base.details?.headings.find(h=>h.primary);
+  if (!title?.kicker && !title?.italic) return;
+  const selectors=await page.evaluate(title=>{
+    const el=[...document.querySelectorAll('h1,[data-headline]')].find(h=>
+      h.checkVisibility({opacityProperty:true,visibilityProperty:true}) &&
+      (h.innerText||h.textContent||'').trim().replace(/\s+/g,' ').slice(0,72)===title);
+    if (!el) return null;
+    const path=node=>{
+      const steps=[];
+      for(;node?.parentElement;node=node.parentElement)
+        steps.unshift(':nth-child('+([...node.parentElement.children].indexOf(node)+1)+')');
+      return ':root > '+steps.join(' > ');
+    };
+    return {heading:path(el),prior:el.previousElementSibling && path(el.previousElementSibling)};
+  },title.title);
+  if (!selectors) throw Error('Heading changed after capture');
+  const rows=[{file:opening+'.png',label:'Original',width:base.width}];
+  const hide=title.kicker && selectors.prior ? selectors.prior+'{transition:none!important;opacity:0!important}' : '';
+  const roman=title.italic ? selectors.heading+','+selectors.heading+' *{transition:none!important;font-style:normal!important}' : '';
+  const variants=[['label','Label hidden',hide],['upright','Upright',roman],
+    ['both','Label hidden + upright',hide && roman && hide+roman]];
+  for(const [suffix,label,style] of variants) {
+    if (!style) continue;
+    const file=key+'-'+suffix+'.png';
+    await page.screenshot({path:join(dir,file),style});
+    rows.push({file,label,width:base.width});
+  }
+  if (rows.length<2) return;
+  const file='type-'+key+'.png';
+  await sheet(browser,dir,file,rows,2,Math.min(.8,700/base.width));
+  redlines.typeStudies??={};
+  redlines.typeStudies[key]={file,frames:rows.map(r=>r.file)};
+  console.log('After the picture vote, compare lettering -> '+join(dir,file));
 }

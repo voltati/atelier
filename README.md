@@ -2,6 +2,10 @@
 
 An agent skill for designing responsive static websites. Start with the actual words and materials. Draw small scenes, develop three directions and judge the phone and desktop openings independently. Repair the most promising idea, test it against a rival and give the rest of the page its own critique. Compare the chosen opening with the working site.
 
+## What changed in 1.3.2
+
+Compare what the sketches have in common before adopting the winner’s typography. Board notes now surface repeated heading choices, small labels and italic emphasis. Check the actual site with [Impeccable](https://github.com/pbakaus/impeccable) on desktop and phone during QA. Set `IMPECCABLE_BIN` to the native engine if needed. [Detection and strict mode](references/tooling-contract.md#impeccable-on-the-working-site) are separate from the creative vote.
+
 ## What changed in 1.3.1
 
 Push the lettering in the strongest desktop sketch while protecting the phone composition. Try a detail from the subject as part of the layout, then remove it to judge its contribution. Compare the opening with the moment a customer gets a useful answer. For marked interactions the [control close-ups](references/interactive-artifacts.md#inspect-the-control-in-use) show the same area across five frames on desktop, touch and keyboard.

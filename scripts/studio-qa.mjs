@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { scanImpeccable } from './lib/impeccable.mjs';
 import { compareOpening } from './lib/visual-review.mjs';
 import { overview, pairedSheet, sequence } from './lib/sequence.mjs';
 import { firstScreen } from './lib/first-screen.mjs';
@@ -30,7 +31,7 @@ for (let i = 0; i < args.length; i++) {
   else if (!args[i].startsWith('-') && !dir) dir = args[i];
 }
 if (!dir) {
-  console.error('Usage: node scripts/studio-qa.mjs --dir SITE [--draft] [--build] [--against <folder>]');
+  console.error('Usage: node scripts/studio-qa.mjs --dir SITE [--draft] [--build] [--against <folder>] [--require-impeccable]');
   process.exit(2);
 }
 
@@ -687,10 +688,17 @@ if (isDraft) g1Args.push('--draft');
 
 let g1;
 let g2;
-let g4;
+let g4, impeccable;
+const strictLint=args.includes('--require-impeccable');
 try {
   g1 = run('GATE 1: ATELIER CORE QA (WCAG, LCP, PAYLOAD, LAYOUT)', 'node', g1Args);
   g2 = run('GATE 2: LOCAL RESOURCES AND NAVIGATION', process.execPath, [join(scriptsDir, 'navigation.mjs'), liveUrl]);
+  impeccable=scanImpeccable(liveUrl,siteDir);
+  writeFileSync(join(runDir,'impeccable.json'),JSON.stringify(impeccable,null,2));
+  for (const scan of impeccable.scans) {
+    if (scan.reason) console.warn('Impeccable',scan.viewport,scan.reason);
+    for (const f of scan.findings||[]) console.warn('Impeccable',scan.viewport,f.antipattern,f.selector||'',f.snippet||'');
+  }
   g4 = await runLiveChoreographyAndEvidenceAudit(liveUrl);
 } finally {
   srv.kill('SIGTERM');
@@ -703,7 +711,9 @@ console.log(`Gate 1 (core-qa):            ${g1.status === 0 ? 'PASS' : 'FAIL'}`)
 console.log(`Gate 2 (navigation):         ${g2.status === 0 ? 'PASS' : 'FAIL'}`);
 console.log(`Gate 3 (taste floor):        ${g3.fails.length} FAIL, ${g3.warns.length} WARN ${g3.fails.length === 0 ? 'PASS' : 'FAIL'}`);
 console.log(`Gate 4 (live evidence):      ${g4.fails.length} FAIL, ${g4.warns.length} WARN ${g4.fails.length === 0 ? 'PASS' : 'FAIL'}`);
-const failed = g1.status !== 0 || g2.status !== 0 || g3.fails.length > 0 || g4.fails.length > 0;
+console.log('Impeccable ('+(strictLint?'required':'review')+'): '+impeccable.status);
+if (!impeccable.scans.length) console.warn('Impeccable did not run. Set IMPECCABLE_BIN to an installed native engine.');
+const failed = (strictLint && impeccable.status!=='clear') || g1.status !== 0 || g2.status !== 0 || g3.fails.length > 0 || g4.fails.length > 0;
 const required = [...extraScreens.map(([name])=>name), 'landscape','page-pair','dhero','d','mhero','m','d-scroll-25','d-scroll-55','d-scroll-85','m-scroll-35','m-scroll-70','reduced-motion',
   ...(!isDraft ? ['hover-rest','hover-active'] : []), ...(build ? ['404'] : []),
   ...(g4.metrics.artifact.found ? ['','mobile-','keyboard-'] : []).flatMap(p=>['before','start','mid','after','return'].map(n=>p+'artifact-'+n))];
@@ -720,6 +730,7 @@ const manifest = {
 };
 const evidencePath = g4.fails.length ? runDir : finishEvidence(runDir, latest, manifest);
 console.log('Evidence for this run:', evidencePath);
+console.log('Impeccable report:',join(evidencePath,'impeccable.json'));
 if (g4.metrics.openingReview) console.log('Compare the opening with the reference:',join(evidencePath,'opening-review'));
 if (!failed) console.log('Technical checks passed. Visual review pending. Open page-pair.png, m-sequence.png and d-sequence.png, then inspect the weakest frames and the main action.');
 process.exit(failed ? 1 : 0);

@@ -127,7 +127,17 @@ test('concept critique accepts two or three opening pairs and keeps short screen
   assert.equal(Object.keys(duel.artboards).length,4);
   assert.equal(duel.pageComparison,undefined);
   assert.ok(existsSync(duel.shortComparison));
-  const initial=render(dir,'heroes',start+study('a','East')+study('b','North')+study('c','West'));
+  const first=study('a','<em>East</em>').replace('<h1>','<small>ORIENTATION</small><h1>');
+  const initial=render(dir,'heroes',start+first+study('b','North')+study('c','West'));
+  for (const [view,w,h] of [['a-m',390,844],['a-d',1440,900]]) {
+    const {file,frames}=initial.typeStudies[view], parent=dirname(initial.comparison);
+    assert.ok(existsSync(join(parent,file)));
+    assert.equal(frames.length,4);
+    for(const frame of frames) assert.deepEqual(size(join(parent,frame)),[w,h]);
+    const images=frames.map(frame=>readFileSync(join(parent,frame)).toString('base64'));
+    assert.equal(new Set(images).size,4);
+  }
+  checkCritique(initial,['a','b','c'],true);
   assert.equal(Object.keys(initial.artboards).length,6);
   assert.deepEqual(size(initial.comparison),[1016,1430]);
   assert.ok(existsSync(duel.comparison));
@@ -389,4 +399,23 @@ test('control proof follows the same pixels on a 2x phone without replaying the 
   },'data:image/png;base64,'+readFileSync(file).toString('base64'));
   const blue=[0,0,255],red=[255,0,0];
   assert.deepEqual(colours,[blue,red,red,red,blue]);
+});
+
+test('opening notes distinguish a shared type decision from repeated viewports',async t=>{
+  const browser=await launch();
+  t.after(()=>browser.close());
+  const p=await browser.newPage({viewport:{width:390,height:844}});
+  await p.setContent(start+'<style>small{text-transform:uppercase}h1{font:42px Georgia}span{font-style:italic}</style>'+
+    '<small>Spring programme</small><h1>Concerts <span>in May</span></h1><h1 hidden>Hidden</h1>');
+  const sample=await p.evaluate(interfaceDetails);
+  assert.equal(sample.headings.length,1);
+  assert.equal(sample.headings[0].italic,true);
+  assert.equal(sample.headings[0].kicker,'SPRING PROGRAMME');
+  const pair={'concept-a':sample,'concept-b':sample,'concept-a-mobile':sample};
+  assert.equal(editPrompts(pair).length,2);
+  assert.equal(editPrompts({...pair,'concept-c':sample}).length,3);
+  await p.addStyleTag({content:'small{display:none}span{font-style:normal}h1{font-weight:700}'});
+  const edited=await p.evaluate(interfaceDetails);
+  assert.equal(editPrompts({...pair,'concept-c':edited}).length,2);
+  assert.deepEqual(editPrompts({live:edited}),[]);
 });

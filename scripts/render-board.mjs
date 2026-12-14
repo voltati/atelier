@@ -355,7 +355,7 @@ try {
   }
   const openings=Object.entries(redlines.artboards).filter(([,f])=>f.firstScreen);
   if (openings.length) {
-    redlines.interfaceNotes=editPrompts(Object.fromEntries(openings.filter(([,f])=>f.details).map(([k,f])=>[k,f.details])));
+    redlines.interfaceNotes=editPrompts(Object.fromEntries(openings.filter(([,f])=>f.details && !f.inheritedFrom).map(([k,f])=>[k,f.details])));
     if (openings.some(([,f])=>!f.details)) redlines.interfaceNotes.push('Some style samples were unavailable. Inspect the opening PNGs.');
     for (const note of redlines.interfaceNotes) console.warn('Inspect: '+note);
   }
