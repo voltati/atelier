@@ -90,7 +90,9 @@ export function editPrompts(frames) {
     const example=labels.find(p=>p.primary) || labels[0];
     notes.push(pill[0]+' · Pill shape around “'+example.label+'”. Compare an action or label composed into the page. Keep the hit area and focus clear.');
   }
-  if (warm) notes.push(warm[0]+' · Possible cream ground '+warm[1].warmGround+'. Compare the actual material beside this surface. Does the tint earn this much space?');
+  const combined=entries.find(([,f])=>f.warmGround && f.pills.length);
+  if (combined) notes.push(combined[0]+' · Cream ground and pill shapes occur together. Compare a different composition, colour hierarchy and action together. What does this pairing do for this client?');
+  else if (warm) notes.push(warm[0]+' · Possible cream ground '+warm[1].warmGround+'. Compare the actual material beside this surface. Does the tint earn this much space?');
   const headings=entries.flatMap(([key,f])=>(f.headings||[]).map(h=>({key,...h})));
   const label=headings.find(h=>h.kicker && h.italic) || headings.find(h=>h.kicker);
   if (label) notes.push(label.key+' · Hide “'+label.kicker+'” above the heading. What information disappears? Keep useful context, cut repetition.');
@@ -98,8 +100,9 @@ export function editPrompts(frames) {
   if (emphasis) notes.push(emphasis.key+' · Compare “'+emphasis.title+'” upright with the same artwork. Does italic emphasis change the reading?');
   for (const suffix of ['', '-mobile']) {
     const trio=['a','b','c'].map(id=>headings.find(h=>h.primary && h.key==='concept-'+id+suffix));
-    if (trio.every(h=>h && h.family===trio[0].family && h.weight===trio[0].weight)) {
-      notes.push('All three '+(suffix?'phone':'desktop')+' titles specify '+trio[0].family+' at '+trio[0].weight+'. Try one distinct typographic voice, keeping any mandated face.');
+    const face=h=>h.renderedFamily || h.family;
+    if (trio.every(h=>h && face(h)===face(trio[0]) && h.weight===trio[0].weight)) {
+      notes.push('All three '+(suffix?'phone':'desktop')+' titles specify '+face(trio[0])+' at '+trio[0].weight+'. Recompose a rival from the name to the controls, numerals and body copy. Keep mandated faces.');
       break;
     }
   }

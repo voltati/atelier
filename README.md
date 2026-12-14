@@ -1,6 +1,21 @@
-# Atelier
+# Atelier 2
 
-An agent skill for designing responsive static websites. Start with the actual words and materials. Draw small scenes, develop three directions and judge the phone and desktop openings independently. Repair the most promising idea, test it against a rival and give the rest of the page its own critique. Compare the chosen opening with the working site.
+**Atelier 2.0.0** designs and builds responsive websites, including redesigns in an existing codebase. Invoke it with `$atelier`.
+
+## What changed in 2.0.0
+
+The [workflow](SKILL.md) starts with the visitor's decision. Compare three working journeys at equal fidelity in `_work/directions/{a,b,c}.html`. Use the numbered phone and desktop sheets, repair the strongest overlooked idea and inspect the controls and type with the artwork covered. Commission original assets after selection. Prototype the most difficult passage before expanding the build.
+
+Substantial websites include a [signature scroll sequence](references/scroll-choreography.md) by default. Test the motion on a short phone while the controls are in use. Compare the opening, decision and ending against the original winning study, even if its number changes on a later board.
+
+Use a running local URL for framework projects. Static publishing and advisory Impeccable checks remain available. Manifests use `skill: "atelier-2"` with the full package version in `skillVersion`.
+
+```bash
+node scripts/render-board.mjs /path/to/project/_work/directions
+node scripts/studio-qa.mjs --dir /path/to/project --url http://localhost:5173/ --require-scene --against /path/to/run/critique/02
+```
+
+See the [technical checks](references/tooling-contract.md), [creative review](references/blind-jury-rubric.md) and [paired comparison protocol](scripts/benchmark.md).
 
 ## What changed in 1.3.2
 
@@ -48,7 +63,7 @@ For a fresh critique, give the reviewer only `pairs/` and the full-size numbered
 
 > Use $atelier in draft mode to finish the selected direction in ./site. Test the transcript switcher and give me a local preview package.
 
-The skill produces editable HTML, CSS and local assets. It studies five primary viewport sizes and a short landscape phone, with keyboard, touch, reduced motion, accessibility and performance checks. Both draft and full work include a visual edit.
+Standalone delivery includes editable HTML, CSS and local assets. Existing projects keep their own stack. It studies five primary viewport sizes and a short landscape phone, with keyboard, touch, reduced motion, accessibility and performance checks. Both draft and full work include a visual edit.
 
 A successful technical run leaves visual review pending. Open `page-pair.png` for the two complete reduced-motion pages. Use `continuations.png` when present to compare the work below the first screen. Inspect `m-sequence.png` and `d-sequence.png` for the actual scroll, then check the numbered frames at reading size.
 

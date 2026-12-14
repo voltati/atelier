@@ -17,6 +17,18 @@ test('similarity warns only, excludes self and ignores unrelated work', t=>{
   assert.equal(status,0);
   assert.match(stderr,/WARN: matches earlier .*gatefold/);
   assert.doesNotMatch(stderr,/current|unrelated/);
+  for(const slug of ['current','earlier']) {
+    mkdirSync(join(root,slug,'css'));
+    writeFileSync(join(root,slug,'css/site.css'),slug==='current' ?
+      ':root{--display:"Futura",sans-serif}.cta{border-radius:72px}' :
+      ':root{--font-main:futura}button{border-radius:4rem}');
+    writeFileSync(join(root,slug,'index.html'),
+      '<section><img></section><section><ul>'+slug+'</ul></section><section><button></button></section>');
+  }
+  const structural=run();
+  assert.match(structural.stderr,/section order: image . list . action/);
+  assert.match(structural.stderr,/type family: futura/);
+  assert.match(structural.stderr,/control shape: deep rounding/);
   rmSync(root,{recursive:true});
   assert.equal(run().status,0);
 });

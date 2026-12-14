@@ -3,10 +3,10 @@ import { readFileSync } from 'node:fs';
 import { lostLabel } from './interface-details.mjs';
 
 // Never scroll the result into view for the screenshot. Test what the visitor actually sees.
-export async function exercise(page, dir, input, warnings = []) {
+export async function exercise(page, dir, input, warnings = [], {preview=false}={}) {
   const prefix = input === 'mouse' ? '' : input + '-';
-  const root = page.locator('[data-artifact], [data-qa-flow]').first();
-  const target = root.locator('[data-artifact-target]').first();
+  const root = page.locator(preview?'[data-qa-flow]':'[data-artifact], [data-qa-flow]').first();
+  const target = root.locator('[data-artifact-target],[data-qa-result]').first();
   const controls = root.locator('button:visible, summary:visible, [role=tab]:visible, [data-qa-action]:visible');
   const selected = '.is-active, [aria-selected=true], [aria-pressed=true]';
   const explicit = root.locator('[data-qa-action]:visible');
@@ -31,6 +31,9 @@ export async function exercise(page, dir, input, warnings = []) {
     return { x,y,width,height };
   });
   const activate = async ctrl => {
+    if(preview && await ctrl.evaluate(el=>!!el.closest('a[href],form') && !el.matches('button[type="button"]')))
+      throw Error('Preview flow must use a reversible local control outside navigation and submission.');
+
     if (input === 'mobile') await ctrl.tap({timeout:2500});
     else if (input === 'keyboard') {
       await ctrl.focus({timeout:2500});
@@ -61,6 +64,11 @@ export async function exercise(page, dir, input, warnings = []) {
   await page.waitForTimeout(450);
   const after = await box();
   if (!after || (original && original.equals(await pixels(after)))) throw Error(input + ': result hidden, obstructed or unchanged');
+  const settled=await action.boundingBox({timeout:500}).catch(()=>null);
+  if(region && settled) {
+    const shift=Math.round(Math.hypot(region.x-settled.x,region.y-settled.y));
+    if(shift>8) warnings.push(input+' · The action moved '+shift+'px after selection. Try repeating it without moving the pointer.');
+  }
   await frame('after');
   await activate(back);
   await page.waitForTimeout(560);

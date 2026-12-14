@@ -43,7 +43,7 @@ export async function overview(page, path) {
 
 // Render only captured pixels and plain labels on a separate, local blank page.
 // Same CSS scale for the paired page strips so lengths and proportions survive.
-export async function sheet(browser, dir, file, rows, columns, scale, continuations = false) {
+export async function sheet(browser, dir, file, rows, columns, scale, continuations = false, inspect) {
   const items = rows.map(row => {
     const mime = row.file.endsWith('.jpg') ? 'jpeg' : 'png';
     return { label:row.label, mono:!!row.mono, fold:row.viewportHeight, width:Math.max(1,Math.round(row.width * scale)),
@@ -87,6 +87,7 @@ export async function sheet(browser, dir, file, rows, columns, scale, continuati
       },items.map(row=>row.fold));
       await main.screenshot({path:join(dir,'continuations.png')});
     }
+    if (inspect) return await page.evaluate(inspect);
   } finally { await page.close(); }
 }
 

@@ -17,7 +17,7 @@ export function critique(dir, names, views) {
     mkdirSync(folder,{recursive:true});
     for (const [view,source] of Object.entries(views(name))) {
       // Copy on write when supported. Review edits cannot change the originals.
-      copyFileSync(join(dir,source),join(folder,view+'.png'),constants.COPYFILE_FICLONE);
+      copyFileSync(join(dir,source),join(folder,view+(source.endsWith('.html')?'.html':'.png')),constants.COPYFILE_FICLONE);
     }
     key[label]=name;
   }

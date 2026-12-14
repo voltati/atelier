@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { launch } from './lib/pw.mjs';
 import { interfaceDetails, editPrompts, lostLabel } from './lib/interface-details.mjs';
+import { interfaceProof, sharedChoices } from './lib/interface-proof.mjs';
 import { pairOrder, sharedFrame } from './lib/hero-pairs.mjs';
 import { compareOpening } from './lib/visual-review.mjs';
 import { overview, sequence, stops } from './lib/sequence.mjs';
@@ -55,7 +56,25 @@ function checkCritique(data, names, small) {
     assert.match(label,/^0[1-3]$/);
     const views={phone:'concept-'+name+'-mobile.png', desktop:'concept-'+name+'.png',
       ...(small ? {short:name+'-m-short.png',laptop:name+'-d-short.png'} : {})};
-    assert.deepEqual(readdirSync(join(root,label)).sort(),Object.keys(views).map(k=>k+'.png').sort());
+    if(data.studies)views.short=name+'-m-short.png';
+    if (data.studies) for(const [device,code] of [['phone','m'],['desktop','d']]) {
+      views[device+'-reduced']=name+'-'+code+'-reduced.png';
+      for(const phase of ['page','focus','end'])
+        views[device+'-'+phase]=name+'-'+code+(phase==='page'?'':'-'+phase)+'.png';
+    }
+    const expected=Object.keys(views).map(k=>k+'.png');
+    if (data.studies && name==='a') for(const [device,code] of [['phone','m'],['desktop','d']]) {
+      const row=data.studies[name+'-'+code];
+      assert.deepEqual(row.scenes.issues,[]);
+      assert.equal(row.scenes.tracks.length,1);
+      assert.equal(row.reducedScenes.tracks.length,1);
+      for(const set of [row.scenes,row.reducedScenes])for(const src of set.files){
+        const copy=src.replace(name+'-'+code,device).replace('.html','-play.html');
+        expected.push(copy);
+        assert.deepEqual(readFileSync(join(root,label,copy)),readFileSync(join(parent,src)));
+      }
+    }
+    assert.deepEqual(readdirSync(join(root,label)).sort(),expected.sort());
     for (const [view,file] of Object.entries(views)) {
       assert.deepEqual(readFileSync(join(root,label,view+'.png')),readFileSync(join(parent,file)));
     }
@@ -91,10 +110,27 @@ test('free roughs capture the full sheet without qualifying as opening pairs',t=
 
 test('responsive directions produce six openings and isolated full pages, including the view beyond the fold',t=>{
   const dir=workspace(t);
-  const data=render(dir,'directions',start+study('a','North')+study('b','East')+study('c','South','Last'));
+  const first=study('a','North').replace('data-study-focus','data-study-focus data-qa-scene');
+  const animated=`<style>@media(prefers-reduced-motion:no-preference){
+    [data-qa-scene]::after{content:"unfold";display:block;transform:translateY(var(--shift,0px))}
+    }</style><script>onscroll=()=>document.querySelector('[data-qa-scene]').style.setProperty('--shift',scrollY/25+'px')</script>`;
+  const data=render(dir,'directions',start+first+study('b','East')+study('c','South','Last')+animated);
   assert.equal(Object.keys(data.artboards).length,6);
   assert.equal(Object.keys(data.studies).length,6);
   checkCritique(data,['a','b','c'],false);
+  assert.equal(data.laterPairs.length,12);
+  assert.deepEqual(data.journeys,['phone-journeys.png','desktop-journeys.png']);
+  for(const name of data.journeys){
+    const [w,h]=size(join(dirname(data.comparison),name));
+    assert.ok(w>750 && h>900);
+  }
+  assert.equal(data.interfaceProofs.length,4);
+  assert.match(data.interfaceNotes.join(),/main controls share/);
+  assert.ok(data.studies['a-m'].interface.roles.title.family);
+  for(const name of data.interfaceProofs)assert.ok(size(join(dirname(data.comparison),name))[0]>900);
+  for(const path of data.laterPairs) assert.ok(size(join(dirname(data.comparison),path))[1]>300);
+  assert.equal(data.skillVersion,JSON.parse(readFileSync(new URL('../package.json',import.meta.url))).version);
+  assert.equal(data.skill,'atelier-'+data.skillVersion.split('.')[0]);
   assert.equal(data.artboards['concept-c'].firstScreen.headline,'South');
   assert.match(data.reviewNotes.join(),/All three titles and actions/);
   assert.equal(sharedFrame(data.artboards,'desktop'),true);
@@ -244,6 +280,34 @@ test('ordered frames surface a narrow crop, long section and unrelated route as 
   assert.equal(await page.evaluate(()=>scrollY),0);
 });
 
+test('artwork removal preserves layout and finds shared type and controls through aliases and minor edits',async t=>{
+  const dir=workspace(t);
+  const browser=await launch();
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:390,height:844}});
+  await page.setContent(start+'<h1>Different names</h1><a style="background:blue;border-radius:4px" data-hero-cta>Book now <svg width="12" height="12"></svg></a><svg width="380" height="300"><rect width="380" height="300" fill="red"/></svg>');
+  await overview(page,join(dir,'a.png'));
+  const box=()=>page.locator('a').boundingBox();
+  const before=await box();
+  const proof=await interfaceProof(page,dir,'a');
+  assert.equal(proof.removed,1);
+  assert.ok(proof.roles.title.renderedFamily);
+  assert.ok(proof.roles.action.trailingMark);
+  assert.deepEqual(await box(),before);
+  assert.equal(await page.locator('body>svg').evaluate(el=>getComputedStyle(el).opacity),'1');
+  assert.notDeepEqual(readFileSync(join(dir,'a-interface.png')),await page.screenshot());
+  const rival=structuredClone(proof);
+  rival.roles.title.family='Alias';
+  Object.assign(rival.roles.action,{trailingMark:false,radius:'6px',border:'solid'});
+  const other=structuredClone(proof);
+  other.roles.title.renderedFamily='Unrelated';
+  const notes=sharedChoices([other,rival,proof]).join();
+  assert.match(notes,/Display family/);
+  assert.match(notes,/main controls share/);
+  other.roles.action.radius='999px';
+  assert.doesNotMatch(sharedChoices([other,rival,proof]).join(),/main controls share/);
+});
+
 test('interface prompts describe visible controls and broad grounds without vetoing an opening',async t=>{
   const browser=await launch({headless:true});
   t.after(()=>browser.close());
@@ -257,6 +321,9 @@ test('interface prompts describe visible controls and broad grounds without veto
   const notes=editPrompts({'a.png':info,'b.png':info});
   assert.equal(notes.length,2);
   assert.match(notes.join(),/Pick a time/);
+  assert.match(notes.join(),/occur together/);
+  const split=editPrompts({a:{...info,pills:[]},b:{...info,warmGround:null}});
+  assert.doesNotMatch(split.join(),/occur together/);
   await p.addStyleTag({content:'body{background:white}.round{border-radius:3px}aside{background:#ffefd1;height:100px}'});
   await p.evaluate(()=>document.body.prepend(document.createElement('aside')));
   assert.deepEqual(editPrompts({next:await p.evaluate(interfaceDetails)}),[]);
@@ -278,8 +345,16 @@ test('the earlier opening sits beside the live one at equal CSS scale outside bl
     await p.screenshot({path:join(current,file+'.png'),scale:'css'});
     await p.close();
   }
-  assert.deepEqual(await compareOpening(browser,src,dir),['phone.png','desktop.png']);
-  assert.deepEqual(readdirSync(current).sort(),['dhero.png','mhero.png']);
+  copyFileSync(join(src,'phone.png'),join(src,'phone-focus.png'));
+  copyFileSync(join(src,'desktop.png'),join(src,'desktop-end.png'));
+  copyFileSync(join(current,'mhero.png'),join(current,'m-focus.png'));
+  copyFileSync(join(current,'dhero.png'),join(current,'d-end.png'));
+  copyFileSync(join(current,'mhero.png'),join(current,'m-scene-1-reveal.png'));
+  const warnings=[];
+  assert.deepEqual(await compareOpening(browser,src,dir,warnings),['phone.png','desktop.png','phone-focus.png','desktop-end.png']);
+  assert.match(warnings.join(),/Missing reference phone-scene-1-reveal/);
+  rmSync(join(current,'m-scene-1-reveal.png'));
+  assert.deepEqual(readdirSync(current).sort(),['d-end.png','dhero.png','m-focus.png','mhero.png']);
   assert.equal(size(join(dir,'opening-review','phone.png'))[0],824);
   assert.equal(size(join(dir,'opening-review','desktop.png'))[0],2924);
   copyFileSync(join(src,'phone.png'),join(src,'short.png'));
@@ -414,6 +489,9 @@ test('opening notes distinguish a shared type decision from repeated viewports',
   const pair={'concept-a':sample,'concept-b':sample,'concept-a-mobile':sample};
   assert.equal(editPrompts(pair).length,2);
   assert.equal(editPrompts({...pair,'concept-c':sample}).length,3);
+  const different=structuredClone(sample);
+  different.headings[0].renderedFamily='Distinct face behind the same CSS alias';
+  assert.equal(editPrompts({...pair,'concept-c':different}).length,2);
   await p.addStyleTag({content:'small{display:none}span{font-style:normal}h1{font-weight:700}'});
   const edited=await p.evaluate(interfaceDetails);
   assert.equal(editPrompts({...pair,'concept-c':edited}).length,2);

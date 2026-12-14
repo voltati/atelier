@@ -60,6 +60,39 @@
 
   const scrollRoot = document.querySelector('[data-scroll-root]') || root;
 
+  // Restore authored declarations before every measurement. Compose each
+  // effect once, including when pointer and scroll effects share an element.
+  const transforms = new Map();
+  const overflows = new Map();
+  function save(el, name) {
+    const value = el.style.getPropertyValue(name);
+    const priority = el.style.getPropertyPriority(name);
+    return () => el.style.setProperty(name, value, priority);
+  }
+  function transform(el, effect, value) {
+    let entry = transforms.get(el);
+    if (!entry) {
+      if (!value) return;
+      const base = getComputedStyle(el).transform;
+      entry = { base:base === 'none' ? '' : base, restore:save(el,'transform'), parts:new Map() };
+      transforms.set(el,entry);
+    }
+    if (value) entry.parts.set(effect,value);
+    else entry.parts.delete(effect);
+    if (entry.parts.size) {
+      el.style.transform = [...entry.parts.values(),entry.base].join(' ').trim();
+    } else {
+      entry.restore();
+      transforms.delete(el);
+    }
+  }
+  function restoreLayout() {
+    for (const {restore} of transforms.values()) restore();
+    transforms.clear();
+    for (const restore of overflows.values()) restore();
+    overflows.clear();
+  }
+
   const resetStatic = () => {
     revealEls.forEach((el) => el.classList.add('is-in'));
     wordGroups.forEach(({ el, spans }) => {
@@ -71,13 +104,14 @@
       el.style.setProperty('--sc-p', '1');
       el.style.setProperty('--p', '1');
     });
-    document.querySelectorAll('[data-parallax], [data-drift], [data-magnetic], [data-tilt]').forEach((el) => {
-      el.style.transform = '';
-    });
-    document.querySelectorAll('[data-sc-pan]').forEach((el) => {
-      const rail = el.querySelector('[data-sc-rail]') || el;
-      rail.style.transform = '';
-    });
+    for (const el of [...stageEls,...panEls]) {
+      el.removeAttribute('data-active-scene');
+      for (const key of ['--scene-p','--scene-t','--sc-p','--p']) el.style.removeProperty(key);
+      for (const child of el.querySelectorAll('[data-sc-scene],[data-sc-step]'))
+        child.classList.remove('is-active');
+    }
+    stageData.clear();
+    root.classList.remove('nav-away');
     scrollRoot.style.setProperty('--scroll-v', '0');
   };
 
@@ -112,9 +146,12 @@
     } else {
       resetStatic();
     }
+    if (rafId) cancelAnimationFrame(rafId);
+    lastSy = window.scrollY;
+    velocity = 0;
+    measure();
+    tick();
   };
-  syncMotion();
-  mqReduce.addEventListener?.('change', syncMotion);
 
   // 2. Cached-Geometry Single-rAF Scroll Spine
   const bar = document.querySelector('.scroll-progress');
@@ -134,6 +171,7 @@
   const panData = new Map();
 
   const measure = () => {
+    restoreLayout();
     const sy = window.scrollY || 0;
     vh = window.innerHeight || 900;
     maxScroll = Math.max(1, root.scrollHeight - vh);
@@ -146,11 +184,9 @@
     driftEls.forEach(cacheBox);
     stageEls.forEach((el) => {
       cacheBox(el);
-      if (!stageData.has(el)) {
-        const panels = [...el.querySelectorAll('[data-sc-scene]')];
-        const steps = [...el.querySelectorAll('[data-sc-step]')];
-        stageData.set(el, { panels, steps, lastIdx: -1 });
-      }
+      const panels = [...el.querySelectorAll('[data-sc-scene]')];
+      const steps = [...el.querySelectorAll('[data-sc-step]')];
+      stageData.set(el, { panels, steps, lastIdx: -1 });
     });
     panEls.forEach((el) => {
       cacheBox(el);
@@ -188,10 +224,10 @@
     velocity = Math.max(-1, Math.min(1, velocity * 0.72 + (dy / Math.max(120, vh * 0.35)) * 0.45));
     if (Math.abs(velocity) < 0.004 && dy === 0) velocity = 0;
 
-    if (bar) bar.style.transform = `scaleX(${scrollP.toFixed(4)})`;
+    if (bar && motionAllowed()) transform(bar,'scale',`scaleX(${scrollP.toFixed(4)})`);
     scrollRoot.style.setProperty('--scroll-p', scrollP.toFixed(4));
     scrollRoot.style.setProperty('--scroll-v', motionAllowed() ? velocity.toFixed(3) : '0');
-    if (Math.abs(dy) >= 6) {
+    if (motionAllowed() && Math.abs(dy) >= 6) {
       root.classList.toggle('nav-away', sy > 140 && dy > 0);
     } else if (sy <= 80) {
       root.classList.remove('nav-away');
@@ -225,7 +261,7 @@
           const speed = parseFloat(el.getAttribute('data-parallax') || '16');
           const norm = ((g.top - sy + g.height * 0.5) / vh - 0.5) * 2;
           const shift = Math.max(-speed, Math.min(speed, norm * speed));
-          el.style.transform = `translate3d(0, ${shift.toFixed(1)}px, 0)`;
+          transform(el,'parallax',`translate3d(0, ${shift.toFixed(1)}px, 0)`);
         }
         for (const el of driftEls) {
           const g = geom.get(el);
@@ -233,7 +269,7 @@
           const speed = parseFloat(el.getAttribute('data-drift') || '28');
           const norm = ((g.top - sy + g.height * 0.5) / vh - 0.5) * 2;
           const shift = Math.max(-speed, Math.min(speed, norm * speed));
-          el.style.transform = `translate3d(${shift.toFixed(1)}px, 0, 0)`;
+          transform(el,'drift',`translate3d(${shift.toFixed(1)}px, 0, 0)`);
         }
       }
 
@@ -264,16 +300,18 @@
         if (!g || !info) continue;
         if (fine && info.maxPan > 4) {
           if (info.touchFallback !== false) {
-            el.style.overflowX = '';
+            overflows.get(el)?.();
+            overflows.delete(el);
             info.touchFallback = false;
           }
           const span = Math.max(1, g.height - vh);
           const sp = Math.min(1, Math.max(0, (sy - g.top) / span));
           el.style.setProperty('--sc-p', sp.toFixed(3));
           el.style.setProperty('--p', sp.toFixed(3));
-          info.rail.style.transform = `translate3d(${(-sp * info.maxPan).toFixed(1)}px, 0, 0)`;
+          transform(info.rail,'pan',`translate3d(${(-sp * info.maxPan).toFixed(1)}px, 0, 0)`);
         } else if (info.touchFallback !== true) {
-          info.rail.style.transform = '';
+          transform(info.rail,'pan',null);
+          overflows.set(el,save(el,'overflow-x'));
           el.style.overflowX = 'auto';
           info.touchFallback = true;
         }
@@ -291,8 +329,9 @@
     if (!rafId) rafId = requestAnimationFrame(tick);
   };
 
-  measure();
-  tick();
+  syncMotion();
+  mqReduce.addEventListener?.('change', syncMotion);
+  mqFine.addEventListener?.('change', syncMotion);
 
   let resizeTimer = 0;
   const onResize = () => {
@@ -303,7 +342,9 @@
   window.addEventListener('resize', onResize, { passive: true });
   window.addEventListener('load', () => { measure(); scheduleTick(); }, { once: true });
   if ('ResizeObserver' in window) {
-    new ResizeObserver(() => onResize()).observe(document.body || root);
+    const resize = new ResizeObserver(onResize);
+    resize.observe(document.body || root);
+    for(const el of [...stageEls,...panEls]) resize.observe(el);
   }
 
   // 5. Pointer & Micro-Interaction Primitives (strictly guarded: non-touch, fine-pointer, motionAllowed)
@@ -350,12 +391,12 @@
       const ny = ((e.clientY - r.top) / Math.max(1, r.height) - 0.5) * 2;
       cancelAnimationFrame(mRaf);
       mRaf = requestAnimationFrame(() => {
-        el.style.transform = `translate3d(${(nx * strength).toFixed(1)}px, ${(ny * strength).toFixed(1)}px, 0)`;
+        if (isFineEvent(e)) transform(el,'magnet',`translate3d(${(nx * strength).toFixed(1)}px, ${(ny * strength).toFixed(1)}px, 0)`);
       });
     });
     el.addEventListener('pointerleave', () => {
       cancelAnimationFrame(mRaf);
-      el.style.transform = '';
+      transform(el,'magnet',null);
     });
   });
 
@@ -369,12 +410,12 @@
       const ny = ((e.clientY - r.top) / Math.max(1, r.height) - 0.5) * 2;
       cancelAnimationFrame(tRaf);
       tRaf = requestAnimationFrame(() => {
-        el.style.transform = `perspective(900px) rotateX(${(-ny * maxDeg).toFixed(2)}deg) rotateY(${(nx * maxDeg).toFixed(2)}deg)`;
+        if (isFineEvent(e)) transform(el,'tilt',`perspective(900px) rotateX(${(-ny * maxDeg).toFixed(2)}deg) rotateY(${(nx * maxDeg).toFixed(2)}deg)`);
       });
     });
     el.addEventListener('pointerleave', () => {
       cancelAnimationFrame(tRaf);
-      el.style.transform = '';
+      transform(el,'tilt',null);
     });
   });
 
@@ -464,7 +505,7 @@
   };
 
   const onIdle = (el, fn) => {
-    if (!el || typeof fn !== 'function' || !motionAllowed()) return () => {};
+    if (!el || typeof fn !== 'function') return () => {};
     let active = false;
     let iRaf = 0;
     let lastT = 0;
@@ -477,17 +518,20 @@
     };
     const start = () => { if (!active && motionAllowed()) { active = true; lastT = 0; iRaf = requestAnimationFrame(loop); } };
     const stop = () => { active = false; cancelAnimationFrame(iRaf); iRaf = 0; };
+    let visible = !('IntersectionObserver' in window);
+    const update = () => visible && motionAllowed() ? start() : stop();
+    mqReduce.addEventListener?.('change', update);
     let io = null;
     if ('IntersectionObserver' in window) {
       io = new IntersectionObserver((entries) => {
-        if (entries.some((e) => e.isIntersecting)) start();
-        else stop();
+        visible = entries.at(-1).isIntersecting;
+        update();
       }, { threshold: 0.02 });
       io.observe(el);
     } else {
       start();
     }
-    return () => { stop(); io?.disconnect(); };
+    return () => { stop(); io?.disconnect(); mqReduce.removeEventListener?.('change', update); };
   };
 
   window.AtelierEngine = {

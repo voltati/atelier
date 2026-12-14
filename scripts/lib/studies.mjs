@@ -3,13 +3,15 @@
 import { createHash } from 'node:crypto';
 import { copyFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { interfaceProof, openingInterface } from './interface-proof.mjs';
 import { interfaceDetails } from './interface-details.mjs';
-import { colourStudy } from './colour-study.mjs';
+import { colourStudy, laterColour } from './colour-study.mjs';
 import { firstScreen } from './first-screen.mjs';
 import { assertViewport } from './evidence.mjs';
+import { captureScenes, captureLater } from './scenes.mjs';
 import { overview, pairedSheet, sheet } from './sequence.mjs';
 
-export async function renderStudies({browser,open,waitAssets,names,outDir,redlines,directions,heroes,extractBoardMetrics}) {
+export async function renderStudies({browser,open,waitAssets,separate=false,names,outDir,redlines,directions,heroes,extractBoardMetrics}) {
   if (!names.length || names.length > 3 || new Set(names).size !== names.length ||
       names.some(name => !/^[a-z][a-z0-9-]{0,20}$/.test(name)))
     throw Error('Use one to three unique data-sequence names with a lowercase initial and up to 21 lowercase letters, digits or hyphens.');
@@ -43,17 +45,22 @@ export async function renderStudies({browser,open,waitAssets,names,outDir,redlin
       compact.push({file,width:held.width,label:name+' / retained from '+challenge.base});
       continue;
     }
-    const p=await open(mobile,key);
-    try {
-      await p.evaluate(id=>{
+    const isolate=async p=>{
+      if(!separate) await p.evaluate(id=>{
         for (const el of document.querySelectorAll('[data-sequence]')) {
           if (el.dataset.sequence!==id) el.style.setProperty('display','none','important');
         }
       },name);
+      await p.evaluate(()=>dispatchEvent(new Event('resize')));
       await waitAssets(p);
+    };
+    const p=await open(mobile,key);
+    let moving;
+    try {
+      await isolate(p);
       const {width,height}=p.viewportSize();
       await assertViewport(p,[width,height],key);
-      if (!await p.evaluate(()=>{
+      if (!separate && !await p.evaluate(()=>{
         const els=[...document.querySelectorAll('[data-sequence]')];
         return els.every(el=>el.parentElement===els[0].parentElement);
       })) throw Error('All data-sequence articles must be siblings.');
@@ -61,32 +68,42 @@ export async function renderStudies({browser,open,waitAssets,names,outDir,redlin
         throw Error(key+': horizontal overflow in page study');
       for (const font of await p.evaluate(()=>[...document.fonts].filter(f=>f.status==='loaded')
         .map(f=>f.family+' ('+f.weight+')'))) fonts.add(font);
-      const root=p.locator('[data-sequence="'+name+'"]');
+      const locate=tab=>tab.locator(separate?'body':'[data-sequence="'+name+'"]');
+      const root=locate(p);
       const focus=root.locator('[data-study-focus]:visible');
       if (!heroes && await focus.count()!==1)
         throw Error(key+': mark one visible decision below the opening with data-study-focus');
+      if(directions){
+        moving=await open(mobile,key,true);
+        await isolate(moving);
+        await assertViewport(moving,[width,height],key+' motion');
+      }
+      const screen=moving || p;
+      const subject=locate(screen);
       if (directions || heroes) {
-        await p.evaluate(()=>scrollTo({top:0,left:0,behavior:'instant'}));
+        await screen.evaluate(()=>scrollTo({top:0,left:0,behavior:'instant'}));
         const opening='concept-'+name+(mobile?'-mobile':'');
         const png=join(outDir,opening+'.png');
-        const audit=await root.evaluate(firstScreen,{board:true});
+        const audit=await subject.evaluate(firstScreen,{board:true});
         for (const issue of audit.issues) redlines.errors.push(opening+': '+issue);
         for (const warning of audit.warnings) note(opening+': '+warning);
-        const metrics=await extractBoardMetrics(root);
-        metrics.details=await p.evaluate(interfaceDetails).catch(()=>null);
-        await p.screenshot({path:png});
+        const metrics=await extractBoardMetrics(subject);
+        metrics.details=await screen.evaluate(interfaceDetails).catch(()=>null);
+        await screen.screenshot({path:png});
         const hash=sha(opening+'.png');
         if (seen.has(hash)) redlines.errors.push(opening+': identical rendering to '+seen.get(hash));
         seen.set(hash,opening);
         redlines.artboards[opening]={...metrics,width,height,png,sha256:hash,firstScreen:audit};
         console.log('Rendered '+opening+' '+width+'x'+height+' -> '+png);
       }
-      if (heroes) {
-        if (name==='a') {
-          try { await typeStudy(browser,p,key,outDir,redlines); }
+      if (directions || heroes) {
+        if (directions || name==='a') {
+          try { await typeStudy(browser,screen,key,outDir,redlines); }
           catch (error) { note(key+' · Compare the lettering manually. '+error.message); }
         }
-        await colourStudy({browser,page:p,root,name,key,dir:outDir,redlines,note,waitAssets});
+        await colourStudy({browser,page:screen,root:subject,name,key,dir:outDir,redlines,note,waitAssets});
+      }
+      if (heroes) {
         // A live resize reveals an accidental cut at the first fold.
         // Keep these early optical prompts separate from the final viewport tests.
         const small=mobile ? {width:320,height:568} : {width:1280,height:720};
@@ -101,12 +118,11 @@ export async function renderStudies({browser,open,waitAssets,names,outDir,redlin
         for (const msg of [...audit.issues,...audit.warnings]) note(file+': '+msg);
         continue;
       }
+      const reducedOpening=key+'-reduced.png';
+      if(directions)await p.screenshot({path:join(outDir,reducedOpening)});
       const file=key+'.png', detail=key+'-focus.png', label=name+' / '+device;
       const size=await overview(p,join(outDir,file));
-      await focus.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
-      await p.waitForTimeout(200);
-      const y=await p.evaluate(()=>Math.round(scrollY));
-      await p.screenshot({path:join(outDir,detail)});
+      const {y,end}=await captureLater(p,outDir,key,focus);
       pages.push({label,file,...size});
       details.push({label,file:detail,width});
       const focusHash=sha(detail);
@@ -115,10 +131,44 @@ export async function renderStudies({browser,open,waitAssets,names,outDir,redlin
       seenFocus.set(focusHash,key);
       const record={...size,viewport:{width,height},png:join(outDir,file),sha256:sha(file),
         focus:{y,png:join(outDir,detail),sha256:focusHash}};
+      record.end={png:join(outDir,end),sha256:sha(end)};
+      if (directions) {
+        record.reducedOpening=reducedOpening;
+        try {
+          const opening=await openingInterface(screen,outDir,key,subject);
+          record.interface=await interfaceProof(p,outDir,key,root,opening);
+          const title=redlines.artboards['concept-'+name+(mobile?'-mobile':'')].details?.headings?.find(h=>h.primary);
+          if(title)title.renderedFamily=opening.roles.title?.renderedFamily;
+        }
+        catch(error) { note(key+' · Inspect the interface manually. '+error.message); }
+      }
+      const markers='[data-qa-scene],[data-sc-stage],[data-sc-pan]';
+      if (await root.locator(markers).count() || (moving && await subject.locator(markers).count())) {
+        record.reducedScenes=await captureScenes(p,outDir,key,{reduced:true});
+        const motion=moving || await open(mobile,key,true);
+        try {
+          if(!moving)await isolate(motion);
+          record.scenes=await captureScenes(motion,outDir,key);
+          for (const msg of [...record.scenes.issues,...record.scenes.notes]) note(key+' · '+msg);
+          if(record.reducedScenes.tracks.length!==record.scenes.tracks.length)
+            note(key+' · Inspect the reduced alternative. Scene counts differ.');
+        } finally { if(!moving)await motion.close(); }
+      }
+      const palette=redlines.colourStudies?.[key];
+      if(directions && palette)await laterColour({browser,page:p,dir:outDir,key,focus,study:palette,note});
+      if (directions && mobile) {
+        await screen.setViewportSize({width:320,height:568});
+        await waitAssets(screen);
+        await screen.evaluate(()=>scrollTo({top:0,behavior:'instant'}));
+        record.short=key+'-short.png';
+        await screen.screenshot({path:join(outDir,record.short)});
+        const audit=await subject.evaluate(firstScreen,{board:true});
+        for(const msg of [...audit.issues,...audit.warnings])note(record.short+' · '+msg);
+      }
       if (directions) redlines.studies[key]=record;
       else redlines.artboards[key]=record;
       console.log('Rendered '+key+' '+width+'x'+size.height+' -> '+join(outDir,file));
-    } finally { await p.close(); }
+    } finally { await moving?.close(); await p.close(); }
   }
   redlines.loadedFonts=[...fonts];
   if (redlines.errors.length) return;
@@ -138,7 +188,7 @@ export async function renderStudies({browser,open,waitAssets,names,outDir,redlin
 // Isolate common styling choices after the vote. Temporary screenshot styles
 // leave the approved composition, the blind pairs and the source untouched.
 async function typeStudy(browser,page,key,dir,redlines) {
-  const opening='concept-a'+(key==='a-m'?'-mobile':'');
+  const opening='concept-'+key.split('-')[0]+(key.endsWith('-m')?'-mobile':'');
   const base=redlines.artboards[opening];
   const title=base.details?.headings.find(h=>h.primary);
   if (!title?.kicker && !title?.italic) return;

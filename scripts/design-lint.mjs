@@ -142,7 +142,8 @@ if (css) {
   check(/prefers-reduced-motion/.test(html + css + js), 'Respects prefers-reduced-motion');
 
   check(/@media\s*\(hover:\s*hover\)\s*and\s*\(pointer:\s*fine\)/.test(css), 'Hover styles guarded with @media (hover: hover) and (pointer: fine)', true);
-  check(/:active\b[^}]*scale\(/i.test(css) || /\.btn:active\b/i.test(css), 'Includes tactile :active press feedback', true);
+  check(/:active\b[^{]*\{[^}]*\b(?:transform|translate|scale|color|background(?:-color)?|opacity|box-shadow|border(?:-color)?|filter)\s*:/i.test(css),
+    'Inspect held press and release on a touch control. No explicit press styling detected.', true);
   check(/text-wrap\s*:\s*(?:balance|pretty)/i.test(css), 'Uses text-wrap: balance/pretty', true);
   check(/scroll-margin-top\s*:/i.test(css), 'Uses scroll-margin-top on anchored sections', true);
   check(/@media\s+print\b/i.test(css), 'Includes @media print readability rules', true);

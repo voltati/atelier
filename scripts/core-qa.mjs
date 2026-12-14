@@ -30,7 +30,8 @@ const fastOnly = argv.includes('--fast');
 const skipLook = argv.includes('--skip-look');
 const isDraft = argv.includes('--draft');
 
-if (!existsSync(join(siteDir, 'index.html'))) {
+const preview=argv.includes('--preview');
+if (!preview && !existsSync(join(siteDir, 'index.html'))) {
   console.error(`no index.html in ${siteDir}`);
   process.exit(1);
 }
@@ -80,34 +81,40 @@ function startServer(dir, port) {
   });
 }
 
-// 1. Static anti-slop, SEO meta, DESIGN.md headers & a11y lint
-const lintArgs = [join(scriptsDir, 'design-lint.mjs'), '--dir', siteDir, '--json'];
-if (isDraft) lintArgs.push('--draft');
-const lint = runJson('node', lintArgs);
-const lintFails = lint.data?.fails || (lint.ok ? [] : [lint.stderr || 'design-lint failed']);
-const lintWarns = lint.data?.warns || [];
-rec('designLint', lint.ok && lintFails.length === 0 ? 'PASS' : 'FAIL', `${lintFails.length} fail, ${lintWarns.length} warn`);
-
-// 2. oklch gamut + semantic CSS token WCAG contrast
-const cssDir = join(siteDir, 'css');
-const cssFiles = existsSync(cssDir) ? readdirSync(cssDir,{recursive:true}).filter((f) => f.endsWith('.css')).sort() : [];
-const cssPath = cssFiles.includes('site.css') ? join(cssDir, 'site.css') : (cssFiles[0] ? join(cssDir, cssFiles[0]) : '');
+let lintFails=[], lintWarns=[];
 const contrastFails = [];
-if (!cssPath) {
-  contrastFails.push('No CSS file found in css/');
-  rec('contrastGamut', 'FAIL', 'no CSS file found in css/');
+if (preview) {
+  rec('designLint','SKIP','framework preview, static source unavailable');
+  rec('contrastGamut','SKIP','static tokens unavailable, rendered axe contrast still runs');
 } else {
-  const col = runJson('node', [join(scriptsDir, 'contrast.mjs'), ...cssFiles.flatMap(f=>['--css',join(cssDir,f)]), '--json']);
-  contrastFails.push(...(col.data?.missing || []));
-  const outGamut = col.data?.outOfGamut || [];
-  const coreFails = col.data?.coreFails || [];
-  if (outGamut.length) contrastFails.push(`out of sRGB gamut: ${outGamut.join(', ')}`);
-  for (const cf of coreFails) contrastFails.push(`contrast: ${cf}`);
-  rec(
-    'contrastGamut',
-    col.ok && contrastFails.length === 0 ? 'PASS' : 'FAIL',
-    contrastFails.length ? contrastFails.join(' | ') : `${col.data?.tokens?.length || 0} tokens in gamut, ${col.data?.pairs?.length || 0} pairs evaluated`,
-  );
+  // 1. Static anti-slop, SEO meta, DESIGN.md headers & a11y lint
+  const lintArgs = [join(scriptsDir, 'design-lint.mjs'), '--dir', siteDir, '--json'];
+  if (isDraft) lintArgs.push('--draft');
+  const lint = runJson('node', lintArgs);
+  lintFails = lint.data?.fails || (lint.ok ? [] : [lint.stderr || 'design-lint failed']);
+  lintWarns = lint.data?.warns || [];
+  rec('designLint', lint.ok && lintFails.length === 0 ? 'PASS' : 'FAIL', `${lintFails.length} fail, ${lintWarns.length} warn`);
+
+  // 2. oklch gamut + semantic CSS token WCAG contrast
+  const cssDir = join(siteDir, 'css');
+  const cssFiles = existsSync(cssDir) ? readdirSync(cssDir,{recursive:true}).filter((f) => f.endsWith('.css')).sort() : [];
+  const cssPath = cssFiles.includes('site.css') ? join(cssDir, 'site.css') : (cssFiles[0] ? join(cssDir, cssFiles[0]) : '');
+  if (!cssPath) {
+    contrastFails.push('No CSS file found in css/');
+    rec('contrastGamut', 'FAIL', 'no CSS file found in css/');
+  } else {
+    const col = runJson('node', [join(scriptsDir, 'contrast.mjs'), ...cssFiles.flatMap(f=>['--css',join(cssDir,f)]), '--json']);
+    contrastFails.push(...(col.data?.missing || []));
+    const outGamut = col.data?.outOfGamut || [];
+    const coreFails = col.data?.coreFails || [];
+    if (outGamut.length) contrastFails.push(`out of sRGB gamut: ${outGamut.join(', ')}`);
+    for (const cf of coreFails) contrastFails.push(`contrast: ${cf}`);
+    rec(
+      'contrastGamut',
+      col.ok && contrastFails.length === 0 ? 'PASS' : 'FAIL',
+      contrastFails.length ? contrastFails.join(' | ') : `${col.data?.tokens?.length || 0} tokens in gamut, ${col.data?.pairs?.length || 0} pairs evaluated`,
+    );
+  }
 }
 
 // Rendered axe-core + assets + fonts + transfer payload + interactive check
@@ -124,7 +131,7 @@ async function runRenderedAudit(url) {
     const failedReqs = [];
     p.on('response', async (res) => {
       const u = res.url();
-      if (!u.startsWith(url)) return;
+      if (new URL(u).origin !== new URL(url).origin) return;
       if (res.status() >= 400) failedReqs.push(`${res.status()} ${u.replace(url, '/')}`);
       try {
         const buf = await res.body();
@@ -171,32 +178,33 @@ async function runRenderedAudit(url) {
     if (domCheck.fontsFailed.length) auditFails.push(`fonts failed to load: ${domCheck.fontsFailed.join(', ')}`);
     if (domCheck.brokenImgs.length) auditFails.push(`broken <img> (naturalWidth=0): ${domCheck.brokenImgs.slice(0, 5).join(', ')}`);
     if (domCheck.brokenAnchors.length) auditFails.push(`broken internal anchors: ${domCheck.brokenAnchors.slice(0, 5).join(', ')}`);
-    if (domCheck.nonZeroCounters.length) auditFails.push(`selection counter not 0 on load: ${domCheck.nonZeroCounters.join(', ')}`);
+    if (!preview && domCheck.nonZeroCounters.length) auditFails.push(`selection counter not 0 on load: ${domCheck.nonZeroCounters.join(', ')}`);
 
-    // Interactive check: tabs switch panels, dialog opens and closes cleanly
-    const tabCount = await p.locator('[role="tab"]').count();
-    if (tabCount >= 2) {
-      const secondTab = p.locator('[role="tab"]').nth(1);
-      await secondTab.click();
-      const sel = await secondTab.getAttribute('aria-selected');
-      if (sel !== 'true') auditFails.push('interactive [role="tab"] click did not set aria-selected="true"');
-      await p.locator('[role="tab"]').first().click();
-    }
-    const dlgOpener = p.locator('[data-open-dialog]').first();
-    if (await dlgOpener.count() > 0) {
-      await dlgOpener.click();
-      await p.waitForTimeout(150);
-      const isOpen = await p.evaluate(() => !!document.querySelector('dialog[open]'));
-      if (!isOpen) {
-        auditFails.push('[data-open-dialog] button did not open a <dialog>');
-      } else {
-        await p.keyboard.press('Escape');
-        await p.waitForTimeout(120);
-        const stillOpen = await p.evaluate(() => !!document.querySelector('dialog[open]'));
-        if (stillOpen) auditWarns.push('<dialog> did not close on Escape');
+    if (!preview) {
+      // Interactive check: tabs switch panels, dialog opens and closes cleanly
+      const tabCount = await p.locator('[role="tab"]').count();
+      if (tabCount >= 2) {
+        const secondTab = p.locator('[role="tab"]').nth(1);
+        await secondTab.click();
+        const sel = await secondTab.getAttribute('aria-selected');
+        if (sel !== 'true') auditFails.push('interactive [role="tab"] click did not set aria-selected="true"');
+        await p.locator('[role="tab"]').first().click();
+      }
+      const dlgOpener = p.locator('[data-open-dialog]').first();
+      if (await dlgOpener.count() > 0) {
+        await dlgOpener.click();
+        await p.waitForTimeout(150);
+        const isOpen = await p.evaluate(() => !!document.querySelector('dialog[open]'));
+        if (!isOpen) {
+          auditFails.push('[data-open-dialog] button did not open a <dialog>');
+        } else {
+          await p.keyboard.press('Escape');
+          await p.waitForTimeout(120);
+          const stillOpen = await p.evaluate(() => !!document.querySelector('dialog[open]'));
+          if (stillOpen) auditWarns.push('<dialog> did not close on Escape');
+        }
       }
     }
-
     // Run axe-core (WCAG 2.1 AA including rendered color-contrast, ARIA, headings, landmarks)
     await p.addScriptTag({ content: axe.source });
     const axeRes = await p.evaluate(async () => {

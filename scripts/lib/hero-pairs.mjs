@@ -31,8 +31,8 @@ export function sharedFrame(boards, view) {
   });
 }
 
-export async function makePairs(browser,dir,boards,key,folder='pairs',challenge) {
-  mkdirSync(join(dir,folder));
+export async function makePairs(browser,dir,boards,key,folder='pairs',challenge,phase='') {
+  mkdirSync(join(dir,folder),{recursive:true});
   const files=[];
   for (const [view,suffix,scale] of [['phone','-mobile',.56],['desktop','',.36]]) {
     // A one-screen challenger inherits the other screen. Show the common
@@ -43,9 +43,10 @@ export async function makePairs(browser,dir,boards,key,folder='pairs',challenge)
       const sides=view==='phone'?pair:[...pair].reverse();
       const rows=sides.map(label=>{
         const board='concept-'+key[label]+suffix;
-        return {file:board+'.png',label,width:boards[board].width};
+        const file=phase ? join('critique',label,view+phase+'.png') : board+'.png';
+        return {file,label,width:boards[board].width};
       });
-      const file=join(folder,view+'-'+(i+1)+'.png');
+      const file=join(folder,view+phase+'-'+(i+1)+'.png');
       await sheet(browser,dir,file,rows,2,scale);
       files.push(file);
     }

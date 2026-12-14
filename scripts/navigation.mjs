@@ -1,8 +1,9 @@
 // Walk home-page links without activating outbound links, forms or contact controls.
 import { launch } from './lib/pw.mjs';
 
-const home = new URL(process.argv[2]);
-if (home.hostname !== '127.0.0.1') throw Error('Expected the local QA server');
+import { localPreview } from './lib/preview.mjs';
+const home=localPreview(process.argv[2]);
+const preview=process.argv.includes('--preview');
 const browser = await launch();
 const errors = new Set();
 try {
@@ -10,6 +11,10 @@ try {
   await page.route('**/*', route => {
     const target = new URL(route.request().url());
     if (target.origin === home.origin) return route.continue();
+    if (preview && !route.request().isNavigationRequest()) {
+      console.warn('Preview runtime dependency: '+target.hostname);
+      return route.continue();
+    }
     errors.add('External runtime dependency: ' + target.hostname);
     return route.abort();
   });
@@ -47,7 +52,8 @@ try {
     const target = new URL(home);
     target.pathname = path;
     const response = await page.request.head(target.href,{maxRedirects:0, timeout:5000});
-    if (response.status() >= 400) errors.add(response.status()+' '+path);
+    if (preview && response.status()===405) console.warn('HEAD unsupported, verify route manually: '+path);
+    else if (response.status() >= 400) errors.add(response.status()+' '+path);
   }
   for (const error of errors) console.error(error);
   if (errors.size) process.exitCode = 1;

@@ -5,16 +5,18 @@
 import { createHash } from 'node:crypto';
 import { readFileSync, mkdtempSync } from 'node:fs';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { interfaceDetails, editPrompts } from './lib/interface-details.mjs';
+import { compareStudies } from './lib/continuity.mjs';
+import { sharedChoices } from './lib/interface-proof.mjs';
 import { sheet } from './lib/sequence.mjs';
 import { critique } from './lib/critique.mjs';
 import { makePairs, sharedFrame } from './lib/hero-pairs.mjs';
 import { renderStudies } from './lib/studies.mjs';
 import { firstScreen } from './lib/first-screen.mjs';
-import { workflow } from './lib/version.mjs';
+import { workflow, skillVersion } from './lib/version.mjs';
 import { assertViewport } from './lib/evidence.mjs';
 import { launch } from './lib/pw.mjs';
 
@@ -42,6 +44,12 @@ if (!existsSync(htmlPath)) {
   process.exit(2);
 }
 
+// Independent documents get separate CSS, scripts and IDs. Keep legacy
+// article boards working without requiring a wrapper in the new format.
+const separate=statSync(htmlPath).isDirectory();
+const candidates=['a','b','c'];
+if(separate && (basename(htmlPath)!=='directions' || candidates.some(id=>!existsSync(join(htmlPath,id+'.html')))))
+  throw Error('A directions/ folder needs a.html, b.html and c.html.');
 let serveRoot;
 if (rootArg) {
   serveRoot = resolve(rootArg);
@@ -67,7 +75,12 @@ const study = directions || heroes || pass === 'sequence';
 const expected = spec ? ['spec-hero','spec-artifact','spec-mobile','spec-mobile-flow'] :
   ['a','b','c'].flatMap(c=>['concept-'+c,'concept-'+c+'-mobile']);
 const outDir = mkdtempSync(join(boards,pass+'-'));
-const hash = () => createHash('sha256').update(readFileSync(htmlPath)).digest('hex');
+const sources=separate ? candidates.map(id=>join(htmlPath,id+'.html')) : [htmlPath];
+const hash = () => {
+  const sha=createHash('sha256');
+  for(const file of sources)sha.update(readFileSync(file));
+  return sha.digest('hex');
+};
 const sourceHash = hash();
 
 function startServer(targetDir) {
@@ -94,7 +107,7 @@ function startServer(targetDir) {
 }
 
 const { srv, port } = await startServer(serveRoot);
-const targetUrl = `http://127.0.0.1:${port}/${relUrlPath}`;
+const targetUrl = `http://127.0.0.1:${port}/${relUrlPath.split('/').map(encodeURIComponent).join('/')}`;
 
 const waitAssets = async (page) => {
   await page.evaluate(async () => {
@@ -233,30 +246,31 @@ let browser;
 try {
   browser = await launch({ headless:true });
   const errors = [];
-  const open = async (mobile, name) => {
+  const open = async (mobile, name, motion=false) => {
     const viewport = mobile ? {width:390,height:844} : {width:1440,height:900};
     const p = await browser.newPage({viewport, isMobile:mobile, hasTouch:mobile, deviceScaleFactor:mobile && !study ? 2 : 1,
-      reducedMotion:study || roughs ? 'reduce' : 'no-preference'});
+      reducedMotion:!motion && (study || roughs) ? 'reduce' : 'no-preference'});
     await p.route('**/favicon.ico', route => route.fulfill({status:204}));
     p.on('pageerror', e => errors.push(name+': '+e.message));
     p.on('console', m => { if (m.type() === 'error') errors.push(name+': '+m.text()); });
-    await p.goto(targetUrl, {waitUntil:'networkidle',timeout:20000});
+    const url=separate ? targetUrl+'/'+(name==='directions'?'a':name[0])+'.html' : targetUrl;
+    await p.goto(url, {waitUntil:'networkidle',timeout:20000});
     return p;
   };
   const page = await open(false, pass);
-  const names = study
+  const names = separate ? candidates : study
     ? await page.locator('[data-sequence]').evaluateAll(els=>els.map(e=>e.dataset.sequence))
     : await page.locator('[data-artboard]').evaluateAll(els=>els.map(e=>e.dataset.artboard));
   if (!study && !roughs && (names.length !== expected.length || !expected.every(name=>names.includes(name))))
     throw Error('Expected exactly once: '+expected.join(', ')+'. Found: '+names.join(', '));
   const redlines = {
-    pass, skill:workflow, sourceHash,
+    pass, skill:workflow, skillVersion, sourceHash,
     direction: await page.locator('html').getAttribute('data-direction') || 'unknown',
     revision: await page.locator('html').getAttribute('data-revision') || 'unknown',
     source: htmlPath, serveRoot, timestamp:new Date().toISOString(),
     rootTokens:await extractRootTokens(page), loadedFonts:[], artboards:{}, errors,
   };
-  if (study) {
+  if (study && !separate) {
     const choices=await page.locator('[data-sequence][data-challenge]').evaluateAll(items=>
       items.map(el=>[el.dataset.sequence,el.dataset.challenge]));
     if (choices.length) {
@@ -280,7 +294,7 @@ try {
   }
   await page.close();
 
-  if (study) await renderStudies({browser,open,waitAssets,names,outDir,redlines,directions,heroes,extractBoardMetrics});
+  if (study) await renderStudies({browser,open,waitAssets,separate,names,outDir,redlines,directions,heroes,extractBoardMetrics});
   else if (!roughs) await renderFixedBoards();
 
   async function renderFixedBoards() {
@@ -337,8 +351,27 @@ try {
   if (hash() !== sourceHash) errors.push('Source changed during capture');
   const ids = ['a','b','c'].filter(c=>redlines.artboards['concept-'+c]);
   const conceptPass=!spec && !roughs && (!study || directions || heroes);
+  const journeyViews=c=>{
+    const views={};
+    for (const [view,code] of [['phone','m'],['desktop','d']]) {
+      const prefix=c+'-'+code, study=redlines.studies[prefix];
+      views[view+'-page']=prefix+'.png';
+      if(study.reducedOpening) views[view+'-reduced']=study.reducedOpening;
+      if(code==='m' && study.short) views.short=study.short;
+      for(const phase of ['focus','end']) views[view+'-'+phase]=prefix+'-'+phase+'.png';
+      for(const set of [study.scenes,study.reducedScenes]) for(const track of set?.tracks || []) {
+        const name=view+track.key.slice(prefix.length);
+        views[name]=track.contact;
+        if(track.preview) views[name+'-play']=track.preview;
+        if(track.active?.file) views[name+'-active']=track.active.file;
+        for(const frame of track.frames) views[name+'-'+frame.label]=frame.file;
+      }
+    }
+    return views;
+  };
   const blindKey=()=>critique(outDir,ids,c=>({
     phone:'concept-'+c+'-mobile.png', desktop:'concept-'+c+'.png',
+    ...(directions ? journeyViews(c) : {}),
     ...(heroes ? {short:c+'-m-short.png',laptop:c+'-d-short.png'} : {})
   }));
   if (errors.length) {
@@ -348,7 +381,7 @@ try {
     if ((pass==='sketchboard' || heroes) && ids.length>=2 && faultCount===errors.length) {
       const key=blindKey();
       await makePairs(browser,outDir,redlines.artboards,key,'repair-pairs',redlines.challenge);
-      writeFileSync(join(outDir,'repair.json'),JSON.stringify({passed:false,critiqueKey:key,challenge:redlines.challenge,errors},null,2));
+      writeFileSync(join(outDir,'repair.json'),JSON.stringify({skillVersion,passed:false,critiqueKey:key,challenge:redlines.challenge,errors},null,2));
       console.warn('For repair only, rerender before selection -> '+join(outDir,'repair-pairs'));
     }
     throw Error(errors.join('\n'));
@@ -362,8 +395,62 @@ try {
   if (conceptPass) {
     redlines.critiqueKey=blindKey();
     redlines.pairs=await makePairs(browser,outDir,redlines.artboards,redlines.critiqueKey,'pairs',redlines.challenge);
-    console.log('Judge the pictures in pairs -> '+join(outDir,'pairs'));
-    console.log('Check full-size numbered openings -> '+join(outDir,'critique'));
+    if (directions) {
+      redlines.format=separate?'documents':'articles';
+      redlines.openingMode='no-preference';
+      redlines.history=compareStudies(outDir,redlines);
+      for(const note of redlines.history?.notes || []){
+        redlines.reviewNotes.push(note);
+        console.warn('Inspect: '+note);
+      }
+      // A private, recoverable record of the study markup. Runtime assets
+      // belong to the project. Never put source or provenance in critique/.
+      for(const path of sources)writeFileSync(join(outDir,basename(path)+'.txt'),readFileSync(path));
+      redlines.laterPairs=[];
+      redlines.interfaceProofs=[];
+      redlines.journeys=[];
+      // Use the anonymous copies so all three rows share the same order as
+      // the full-size images. No extra navigation or page captures needed.
+      for(const [view,code] of [['phone','m'],['desktop','d']]){
+        const journey=view+'-journeys.png';
+        const frames=['','-focus','-end'].flatMap(phase=>Object.keys(redlines.critiqueKey).map(label=>({
+          file:join('critique',label,view+phase+'.png'),
+          label:label+' · '+(phase.slice(1)||'opening'),width:view==='phone'?390:1440
+        })));
+        await sheet(browser,outDir,journey,frames,3,view==='phone'?.65:.35);
+        redlines.journeys.push(journey);
+        const rows=Object.entries(redlines.critiqueKey).map(([label,id])=>({
+          label,proof:redlines.studies[id+'-'+code].interface
+        }));
+        if(rows.some(row=>!row.proof)) continue;
+        for(const msg of sharedChoices(rows.map(row=>row.proof))){
+          redlines.interfaceNotes.push(view+' · '+msg);
+          console.warn('Inspect: '+view+' · '+msg);
+        }
+        for(const field of ['plain','details']){
+          const file=view+'-'+(field==='plain'?'interface':'details')+'.png';
+          const width=view==='phone'?390:1440;
+          await sheet(browser,outDir,file,rows.map(({label,proof})=>({
+            label,file:proof[field],width:field==='plain'?width:proof.cropWidth
+          })),3,field==='plain'&&view==='desktop'?.36:1);
+          redlines.interfaceProofs.push(file);
+        }
+      }
+      for (const phase of ['-focus','-end']) redlines.laterPairs.push(...await makePairs(browser,
+        outDir,redlines.artboards,redlines.critiqueKey,'later-pairs',null,phase));
+    }
+    if(directions) {
+      console.log('Start with phone-journeys.png and desktop-journeys.png in '+outDir);
+      console.log('Keep the original critique/NN for --against. Pick the boldest credible visit. Never restyle its rivals to match.');
+      for(const [number,id] of Object.entries(redlines.critiqueKey)) {
+        const ready=['m','d'].every(code=>{
+          const scenes=redlines.studies[id+'-'+code].scenes;
+          return scenes?.tracks.some(t=>t.visibleForward && t.visibleReverse) && !scenes.issues.length;
+        });
+        if(!ready) console.warn('Motion unproven for '+number+' · If selected for a motion brief, try a working transformation on phone and desktop before finishing artwork.');
+      }
+    } else console.log('Judge the pictures in pairs -> '+join(outDir,'pairs'));
+    console.log('Check full-size numbered views -> '+join(outDir,'critique'));
     if (pass==='sketchboard' || directions) {
       redlines.reviewNotes??=[];
       for (const view of ['phone','desktop']) if (sharedFrame(redlines.artboards,view)) {
