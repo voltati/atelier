@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, mkdtempSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join, relative, resolve } from 'node:path';
+import { basename, dirname, extname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { interfaceDetails, editPrompts } from './lib/interface-details.mjs';
 import { compareStudies } from './lib/continuity.mjs';
@@ -111,6 +111,33 @@ function startServer(targetDir) {
 
 const { srv, port } = await startServer(serveRoot);
 const targetUrl = `http://127.0.0.1:${port}/${relUrlPath.split('/').map(encodeURIComponent).join('/')}`;
+
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.htm': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.avif': 'image/avif',
+  '.gif': 'image/gif',
+  '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
+  '.woff': 'font/woff',
+  '.ttf': 'font/ttf',
+  '.otf': 'font/otf',
+  '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
+  '.xml': 'application/xml; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
+};
+const mimeFor = file => MIME_TYPES[extname(file).toLowerCase()] || 'application/octet-stream';
 
 const errors = [];
 const waitAssets = async (page) => {
@@ -276,13 +303,20 @@ try {
         return route.abort();
       }
       if(url.pathname==='/favicon.ico') return route.fulfill({status:204});
-      const file=resolve(serveRoot,'.'+decodeURIComponent(url.pathname));
+      let decoded;
+      try {
+        decoded=decodeURIComponent(url.pathname);
+      } catch {
+        errors.push(name+': malformed URL path '+url.pathname);
+        return route.abort();
+      }
+      const file=resolve(serveRoot,'.'+decoded);
       if(!existsSync(file) || relative(realpathSync(serveRoot),realpathSync(file)).startsWith('..') || !statSync(file).isFile()){
         errors.push(name+': missing or outside root '+url.pathname);
         return route.abort();
       }
       if(!snapshots.has(file)) snapshots.set(file,readFileSync(file));
-      return route.fulfill({path:file,body:snapshots.get(file),...(/\.html$/i.test(file)?{contentType:'text/html; charset=utf-8'}:{})});
+      return route.fulfill({body:snapshots.get(file),contentType:mimeFor(file)});
     });
     p.on('pageerror', e => errors.push(name+': '+e.message));
     p.on('console', m => { if (m.type() === 'error') errors.push(name+': '+m.text()); });

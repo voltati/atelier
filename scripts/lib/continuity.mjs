@@ -1,18 +1,26 @@
 // Review the original study even after a later render reshuffles the numbers.
 // Only traverse earlier runs of this same board, never paths named by a manifest.
-import {lstatSync,readFileSync,readdirSync} from 'node:fs';
-import {basename,dirname,join} from 'node:path';
+import {existsSync,lstatSync,readFileSync,readdirSync} from 'node:fs';
+import {basename,dirname,join,resolve} from 'node:path';
 
-function manifest(folder){
+function readJson(path){
+  const info=lstatSync(path);
+  if(!info.isFile() || info.size>8_000_000)return;
+  return JSON.parse(readFileSync(path,'utf8'));
+}
+
+function manifest(folder,allowed=['directions']){
   try{
-    const path=join(folder,'redlines.json'), info=lstatSync(path);
-    if(!info.isFile() || info.size>8_000_000)return;
-    const run=JSON.parse(readFileSync(path,'utf8'));
-    if(run.pass==='directions' && run.studies && run.critiqueKey && !run.errors?.length)return run;
+    const run=readJson(join(folder,'redlines.json'));
+    if(!run || !allowed.includes(run.pass) || run.errors?.length)return;
+    if(run.pass==='directions' && !run.studies)return;
+    if(allowed.length===1 && (!run.critiqueKey || typeof run.critiqueKey!=='object'))return;
+    return run;
   }catch{ /* Partial and old runs cannot provide a reliable source. */ }
 }
 
 function original(folder,run){
+  if(run.pass!=='directions' || !run.studies)return;
   const parent=dirname(folder);
   let oldest;
   for(const entry of readdirSync(parent,{withFileTypes:true})){
@@ -25,7 +33,7 @@ function original(folder,run){
 }
 
 const face=role=>role?.renderedFamily || role?.family;
-const title=(run,key)=>run.studies[key]?.interface?.roles?.title;
+const title=(run,key)=>run.studies?.[key]?.interface?.roles?.title;
 
 export function compareStudies(folder,run){
   const prior=original(folder,run);
@@ -45,10 +53,24 @@ export function compareStudies(folder,run){
 }
 
 export function selection(from){
-  const number=basename(from), group=dirname(from);
+  const dir=resolve(from);
+  const number=basename(dir), group=dirname(dir);
   if(!/^0[123]$/.test(number) || basename(group)!=='critique')return;
-  const folder=dirname(group), run=manifest(folder);
-  const id=run?.critiqueKey?.[number];
+  const folder=dirname(group), run=manifest(folder,['directions','heroes','sketchboard']);
+  if(!run)return;
+  let key=run.critiqueKey && typeof run.critiqueKey==='object' && !Array.isArray(run.critiqueKey) ? run.critiqueKey : null;
+  const keyPath=join(group,'key.json');
+  if(existsSync(keyPath)){
+    try{
+      const extra=readJson(keyPath);
+      if(!extra || typeof extra!=='object' || Array.isArray(extra))return;
+      if(key && extra[number] && key[number] && extra[number]!==key[number])return;
+      key={...extra,...(key||{})};
+    }catch{
+      return;
+    }
+  }
+  const id=key?.[number];
   if(!['a','b','c'].includes(id))return;
   const prior=original(folder,run);
   const label=Object.keys(prior?.run.critiqueKey || {}).find(k=>/^0[123]$/.test(k) && prior.run.critiqueKey[k]===id);

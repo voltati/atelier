@@ -130,7 +130,10 @@ export async function renderStudies({browser,open,waitAssets,separate=false,name
       pages.push({label,file,...size});
       details.push({label,file:detail,width});
       const markerY=await focus.evaluate(el=>Math.round(el.getBoundingClientRect().top+scrollY));
-      if (directions && (markerY<height*.75 || y<height*.25))
+      const maxScroll=Math.max(0,size.height-height);
+      if (directions && (markerY<height*.75 || (maxScroll>=height*.25 ? y<height*.25 : maxScroll>0 && y===0)))
+        redlines.errors.push(key+': study focus must be below the opening');
+      else if (!directions && !heroes && maxScroll>=height*.25 && markerY<height*.45 && y===0)
         redlines.errors.push(key+': study focus must be below the opening');
       const focusHash=sha(detail);
       if (seenFocus.has(focusHash)) note(key+' and '+seenFocus.get(focusHash)+

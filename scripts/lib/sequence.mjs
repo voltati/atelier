@@ -20,7 +20,9 @@ async function go(page, y, delay) {
     while(performance.now()-start<limit){
       await new Promise(resolve=>requestAnimationFrame(resolve));
       const key=[scrollY,document.documentElement.scrollHeight,document.fonts.status].join();
-      const moving=document.getAnimations().some(a=>a.playState==='running' && a.effect?.getTiming().iterations!==Infinity);
+      const moving=document.getAnimations().some(a=>
+        (!a.timeline || a.timeline===document.timeline) &&
+        a.playState==='running' && a.effect?.getTiming().iterations!==Infinity);
       stable=!moving && last===key ? stable+1 : 0;
       if(stable>=4 && performance.now()-start>=360) break;
       last=key;
@@ -64,16 +66,21 @@ export async function sheet(browser, dir, file, rows, columns, scale, continuati
     return { label:row.label, mono:!!row.mono, fold:row.viewportHeight, width:Math.max(1,Math.round(row.width * scale)),
       src:'https://evidence.invalid/'+encodeURIComponent(join(dir,row.file))+'?v='+statSync(join(dir,row.file),{bigint:true}).mtimeNs+'.'+mime };
   });
-  const idle=idleProof.get(browser);
+  const cached=idleProof.get(browser);
   idleProof.delete(browser);
+  const idle=cached && !cached.isClosed() ? cached : null;
   const page = idle || await browser.newPage({viewport:{width:1600,height:1000}});
+  let ready=Boolean(idle);
   try {
     await page.route('**/*',route=>{
       if(route.request().url()==='https://evidence.invalid/') return route.fulfill({contentType:'text/html',body:'<!doctype html>'});
       const i=items.findIndex(row=>row.src===route.request().url());
       return i<0 ? route.abort() : route.fulfill({path:join(dir,rows[i].file)});
     });
-    if (!idle) await page.goto('https://evidence.invalid/');
+    if (!idle) {
+      await page.goto('https://evidence.invalid/');
+      ready=true;
+    }
     await page.setContent(`<!doctype html><style>
       html,body{margin:0}main{display:inline-grid;padding:16px;gap:12px;background:#ececeb;color:#353535}
       figure{margin:0;align-self:start;overflow:hidden}figcaption{position:relative;z-index:1;font:500 13px/1.3 system-ui;font-variant-numeric:tabular-nums;margin:0 0 7px}
@@ -117,11 +124,19 @@ export async function sheet(browser, dir, file, rows, columns, scale, continuati
     }
     if (inspect) return await page.evaluate(inspect);
   } finally {
-    await page.unrouteAll({behavior:'wait'});
-    if (idleProof.has(browser)) await page.close();
-    else {
-      await page.evaluate(()=>document.body.replaceChildren());
-      idleProof.set(browser,page);
+    let reusable=false;
+    try {
+      if (!page.isClosed()) {
+        await page.unrouteAll({behavior:'wait'});
+        if (ready && !idleProof.has(browser)) {
+          await page.evaluate(()=>document.body.replaceChildren());
+          idleProof.set(browser,page);
+          reusable=true;
+        }
+      }
+    } catch { /* Discard unhealthy proof page without masking the original error. */ }
+    if (!reusable) {
+      try { if (!page.isClosed()) await page.close(); } catch {}
     }
   }
 }

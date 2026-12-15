@@ -1,5 +1,5 @@
 import { existsSync, lstatSync, mkdirSync, readFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import { selection, coverage, checkType } from './continuity.mjs';
 import { sheet } from './sequence.mjs';
 
@@ -20,23 +20,33 @@ export async function compareOpening(browser, from, runDir, warnings=[], metrics
     }
   }
   const sizes={phone:[390,844],desktop:[1440,900],short:[320,568],laptop:[1280,720]};
-  const earlier=accepted.find(row=>['phone','desktop'].every(k=>existsSync(join(from,row[k]+'.png'))));
+  const resolvedFrom=resolve(from);
+  const earlier=accepted.find(row=>['phone','desktop'].every(k=>existsSync(join(resolvedFrom,row[k]+'.png'))));
   if (!earlier) throw Error('Use a numbered critique folder, a spec run or a prior QA evidence folder.');
   const out=join(runDir,'opening-review');
-  const picked=selection(from);
-  if (/\/critique\/\d+\/?$/.test(from) && !picked) throw Error('Missing or invalid critique key');
-  const manifest=join(from,earlier===live?'manifest.json':'redlines.json');
-  if (earlier!==accepted[0] && existsSync(manifest)) {
-    const run=JSON.parse(readFileSync(manifest,'utf8'));
-    if (earlier===live ? run.passed!==true : run.pass!=='spec-board' || run.errors?.length)
+  const isCritique=/(?:^|[/\\])critique[/\\]\d+[/\\]?$/.test(from) || /(?:^|[/\\])critique[/\\]\d+$/.test(resolvedFrom);
+  const picked=selection(resolvedFrom);
+  if (isCritique && !picked) throw Error('Missing or invalid critique key');
+  const manifest=join(resolvedFrom,earlier===live?'manifest.json':'redlines.json');
+  if (earlier===accepted[2]) {
+    if (!existsSync(manifest)) throw Error('Missing redlines.json for spec-board reference');
+    let run;
+    try { run=JSON.parse(readFileSync(manifest,'utf8')); }
+    catch { throw Error('Invalid or failed reference run'); }
+    if (run.pass!=='spec-board' || run.errors?.length)
       throw Error('Invalid or failed reference run');
+  } else if (earlier===live && existsSync(manifest)) {
+    let run;
+    try { run=JSON.parse(readFileSync(manifest,'utf8')); }
+    catch { throw Error('Invalid or failed reference run'); }
+    if (run.passed!==true) throw Error('Invalid or failed reference run');
   } else if(!picked) warnings.push('Legacy image-only reference. Provenance unverified.');
   if(picked && !picked.run.openingMode)warnings.push('Legacy study openings may use reduced motion. Check the motion setting before judging changes.');
   if(picked?.initial)warnings.push('A later study was selected. Compare the first version of '+picked.id+' beside the reference and live page in opening-review/. Verify the same premise survived.');
   const pairs=[];
   metrics.visualChanges={};
   for (const [view,name] of Object.entries(earlier)) {
-    const a=join(from,name+'.png'), b=join(runDir,'evidence',live[view]+'.png');
+    const a=join(resolvedFrom,name+'.png'), b=join(runDir,'evidence',live[view]+'.png');
     if (!existsSync(a) && !['phone','desktop'].includes(view)) {
       if (existsSync(b) && /-(focus|end|scene-1-reveal)$/.test(view))
         warnings.push('Missing reference '+view+'. Compare the selected later study manually and check the separate motion prototype.');
@@ -69,7 +79,7 @@ export async function compareOpening(browser, from, runDir, warnings=[], metrics
       warnings.push(view+' · Large colour shift. Coloured area '+base.colour+'% → '+live.colour+'%, near-white '+base.pale+'% → '+live.pale+'%. Check the original field and scale before accepting the change.');
     if(picked && ['phone','desktop'].includes(view)){
       const code=view==='phone'?'m':'d';
-      const original=picked.first.studies[picked.id+'-'+code]?.interface;
+      const original=picked.first.studies?.[picked.id+'-'+code]?.interface;
       for(const note of checkType(original,metrics.interfaces?.[code]))warnings.push(view+' · '+note);
     }
   }

@@ -15,7 +15,7 @@ All assets must resolve under the served root. For files in `_work` this default
 
 Each page opens independently at 390×844 and 1440×900 with normal and reduced motion. A 320×568 capture checks the compact opening. Give each a visible h1 or `data-headline`, a single visible `data-hero-cta` directly on a link or button, and one visible `data-study-focus` on the consequential later view. Mark essential first-screen details with `data-hero-detail`, layered media with `data-hero-media`. Keep markers on the real elements in production. Use a real h1 there.
 
-Use local assets and fluid layouts. Keep a complete resting version. Mark `data-qa-scene` on the outer travel range for motion and matched reduced captures. Check the [reversible flow markers](interactive-artifacts.md#mark-a-reversible-flow) before live QA. Avoid duplicate frames, clipping and detached pitch/image openings.
+Use local assets and fluid layouts. Keep a complete resting version. Mark `data-qa-scene` on the outer travel range for motion and matched reduced captures. For scroll scenes rendered on a `<canvas>` or `<video>` without DOM style changes, add `data-qa-renderer` on the visible `<canvas>` or `<video>` so scene checks record a manual-review note rather than failing automated DOM probes. Check the [reversible flow markers](interactive-artifacts.md#mark-a-reversible-flow) before live QA. Avoid duplicate frames, clipping and detached pitch/image openings.
 
 ### Other study formats
 
@@ -152,7 +152,7 @@ Omit inapplicable flags. Use `--draft` in draft mode. Never combine `--url` with
 
 ### Static QA and packaging
 
-Run `node "$T/studio-qa.mjs" --dir "$S"` with applicable options. Use opaque in-gamut `--ink` and `--ground` on `:root`, `:focus-visible`, a reduced-motion media query, named controls and valid destinations. For multi-stage motion set `data-qa-scroll="multi"` on html. Add `--require-scene` for required motion. This also fails abrupt jumps on visible, long same-page navigation links and late text changes on the 320 × 568 phone. `metrics.navigation` records distinct scroll positions per destination. Test collapsed menus and custom scrollers manually. Reduced-motion navigation should be immediate.
+Run `node "$T/studio-qa.mjs" --dir "$S"` with applicable options. Use opaque in-gamut `--ink` and `--ground` on `:root`, `:focus-visible`, a reduced-motion media query, named controls and valid destinations. For multi-stage motion set `data-qa-scroll="multi"` on html. Add `--require-scene` for required motion; visible `canvas[data-qa-renderer]` / `video[data-qa-renderer]` tracks and touch `[data-sc-pan]` rails emit a pending manual-review note instead of failing DOM probes (hidden or undeclared renderers still fail). This also fails abrupt jumps on visible, long same-page navigation links and late text changes on the 320 × 568 phone. `metrics.navigation` records distinct scroll positions per destination. Test collapsed menus and custom scrollers manually. Reduced-motion navigation should be immediate.
 
 | Check | Blocking | Advisory |
 |---|---|---|

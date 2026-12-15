@@ -32,13 +32,38 @@ async function probe(root, {y,duration=0,reset=false,diagnostic=false}={}) {
     let hash, total=2166136261;
     const nodes=[];
     function add(s) {
-      const transform=s.transform==='none' || s.transform==='matrix(1, 0, 0, 1, 0, 0)'?'none':s.transform;
-      const row=[transform,s.translate,s.scale,s.rotate,s.opacity,s.clipPath,s.backgroundColor,
-        s.backgroundPosition,s.backgroundSize,s.color,s.filter,s.maskImage,s.objectPosition,s.visibility,s.display,
-        s.strokeDashoffset,s.fill,s.d,s.offsetDistance,s.fontVariationSettings,s.width,s.height,
-        s.left,s.top,s.content].join('|');
+      const round=(n,p=10)=>{
+        const v=Math.round(Number(n)*p)/p;
+        return String(Object.is(v,-0)?0:v);
+      };
+      const quantize=(str,p=10)=>String(str).replace(/(?<![a-z0-9_#-])-?(?:\d+\.\d+|\.\d+|\d+e[+-]?\d+)(?:e[+-]?\d+)?/gi,m=>round(m,p));
+      const normTransform=t=>{
+        if(!t || t==='none') return 'none';
+        const m2=t.match(/^matrix\(([^)]+)\)$/);
+        if(m2){
+          const parts=m2[1].split(',').map((v,i)=>round(v,i<4?100:10));
+          const out='matrix('+parts.join(', ')+')';
+          return out==='matrix(1, 0, 0, 1, 0, 0)'?'none':out;
+        }
+        const m3=t.match(/^matrix3d\(([^)]+)\)$/);
+        if(m3){
+          const parts=m3[1].split(',').map((v,i)=>round(v,i>=12&&i<=14?10:100));
+          const out='matrix3d('+parts.join(', ')+')';
+          return out==='matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)'?'none':out;
+        }
+        return quantize(t,100);
+      };
+      const row=[normTransform(s.transform),quantize(s.translate,10),quantize(s.scale,100),quantize(s.rotate,10),
+        round(s.opacity,100),quantize(s.clipPath,10),quantize(s.backgroundColor,100),
+        quantize(s.backgroundPosition,10),quantize(s.backgroundSize,10),quantize(s.color,100),quantize(s.filter,100),
+        s.maskImage,quantize(s.objectPosition,10),s.visibility,s.display,
+        quantize(s.strokeDashoffset,10),s.fill,s.d,quantize(s.offsetDistance,10),s.fontVariationSettings,
+        quantize(s.width,10),quantize(s.height,10),quantize(s.left,10),quantize(s.top,10),s.content].join('|');
       for (let i=0;i<row.length;i++) hash=Math.imul(hash^row.charCodeAt(i),16777619);
     }
+    const rootCss=getComputedStyle(document.documentElement);
+    const bodyIsViewport=document.scrollingElement===document.body ||
+      (rootCss.overflowX==='visible' && rootCss.overflowY==='visible');
     for(const el of relevant) {
       hash=2166136261;
       const rect=el.getBoundingClientRect();
@@ -56,7 +81,8 @@ async function probe(root, {y,duration=0,reset=false,diagnostic=false}={}) {
       let visible=el.checkVisibility({opacityProperty:true,visibilityProperty:true});
       let left=Math.max(0,rect.left),right=Math.min(innerWidth,rect.right);
       let top=Math.max(0,rect.top),bottom=Math.min(innerHeight,rect.bottom);
-      for(let parent=el.parentElement;visible && parent;parent=parent.parentElement) {
+      for(let parent=el.parentElement;visible && parent && parent!==document.documentElement;parent=parent.parentElement) {
+        if (parent===document.body && bodyIsViewport) continue;
         const css=getComputedStyle(parent);
         if (css.overflowX==='visible' && css.overflowY==='visible') continue;
         const bounds=parent.getBoundingClientRect();
@@ -138,17 +164,28 @@ function blockedActions(scene) {
   return blocked;
 }
 
-// Let short button and layout transitions finish before comparing entry and
+// Let finite transitions and rAF damping finish before comparing entry and
 // return. Never await loops, scroll timelines or long running animations.
 async function settle(target){
   await target.evaluate(async el=>{
-    const pending=el.getAnimations({subtree:true}).filter(a=>
-      a.timeline===document.timeline && a.playState==='running' &&
-      a.effect?.getComputedTiming().endTime<1200);
-    if(pending.length)await Promise.race([
-      Promise.allSettled(pending.map(a=>a.finished)),
-      new Promise(resolve=>setTimeout(resolve,420))
-    ]);
+    const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+    const pending=el.getAnimations({subtree:true}).filter(a=>{
+      if(a.timeline!==document.timeline || a.playState!=='running') return false;
+      const timing=a.effect?.getComputedTiming();
+      return timing && Number.isFinite(timing.endTime) && timing.endTime<=1200;
+    });
+    if(pending.length){
+      const remaining=Math.max(0,...pending.map(a=>{
+        const timing=a.effect?.getComputedTiming();
+        return Math.max(0,(timing?.endTime??0)-(timing?.localTime??0));
+      }));
+      await Promise.race([
+        Promise.allSettled(pending.map(a=>a.finished)),
+        new Promise(resolve=>setTimeout(resolve,Math.min(1200,Math.ceil(remaining)+60)))
+      ]);
+    }
+    await frame();
+    await frame();
   });
 }
 
@@ -324,15 +361,16 @@ export async function captureScenes(page, dir, prefix, { reduced=false, required
         for(const label of await target.evaluate(blockedActions))if(!blocked.has(label))blocked.set(label,track.active.y);
         await travel(page,from);
       }
-      const unverified=!required && (range.canvas || range.pan);
+      const unverified=range.canvas || range.pan;
       if (required && track.mismatches.length)
         issues.push(key+' · Forward and reverse states differ at scroll offsets '+track.mismatches.join(', '));
-      if (required && !track.stationary) issues.push(key+' · Motion continues at rest. Scroll coupling unverified.');
+      if (!track.stationary) issues.push(key+' · Motion continues at rest. Scroll coupling unverified.');
       if(to<=from || track.forward<2 || track.reverse<2){
-        (unverified ? notes : issues).push(key+' · '+(unverified?'Check canvas, media or native touch alternative manually.':
+        (unverified ? notes : issues).push(key+' · '+(unverified?'Manual review pending: check declared canvas/media renderer or native touch alternative manually.':
           'No scene-local rendered change in both directions. Check the travel range and reversal.'));
       } else if(!track.visibleForward || !track.visibleReverse){
-        (unverified ? notes : issues).push(key+' · Motion outside the viewport cannot count as a visible scroll sequence.');
+        (unverified ? notes : issues).push(key+' · '+(unverified?'Manual review pending: DOM changes occurred outside the viewport; check declared canvas/media renderer or native touch alternative manually.':
+          'Motion outside the viewport cannot count as a visible scroll sequence.'));
       } else if(!track.restored) (required ? issues : notes).push(key+' · Entry differed after reversal. Check for stale state or unfinished settling.');
     }
     if(blocked.size){
