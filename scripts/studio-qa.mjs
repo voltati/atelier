@@ -13,20 +13,95 @@ import { lostLabel } from './lib/interface-details.mjs';
 import { qa } from './lib/limits.mjs';
 import { mkdtempSync } from 'node:fs';
 import { assertViewport, finishEvidence } from './lib/evidence.mjs';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launch } from './lib/pw.mjs';
+import { styles, activeCSS } from './lib/source.mjs';
+import { visit } from './lib/safe-action.mjs';
+import { validateOptions } from './lib/options.mjs';
 
 const selfPath = realpathSync(fileURLToPath(import.meta.url));
 const scriptsDir = dirname(selfPath);
 const root = resolve(scriptsDir, '..');
 
-import {styles,activeCSS} from './lib/source.mjs';
-import {visit} from './lib/safe-action.mjs';
+export function runWithTimeout(cmd, cmdArgs, { cwd = root, env = process.env, timeoutMs = 180000, maxBuffer = 12 * 1024 * 1024, stream = true } = {}) {
+  return new Promise((resolveRun) => {
+    const child = spawn(cmd, cmdArgs, {
+      cwd,
+      env,
+      detached: true,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let stdout = '';
+    let stderr = '';
+    let timedOut = false;
+    let settled = false;
+    let errorMsg = '';
+
+    const append = (cur, chunk) => {
+      const next = cur + chunk;
+      return next.length > maxBuffer ? next.slice(-maxBuffer) : next;
+    };
+
+    const killGroup = () => {
+      if (child.pid) {
+        try { process.kill(-child.pid, 'SIGKILL'); } catch {
+          try { child.kill('SIGKILL'); } catch {}
+        }
+      } else {
+        try { child.kill('SIGKILL'); } catch {}
+      }
+    };
+
+    const timer = setTimeout(() => {
+      timedOut = true;
+      errorMsg = `Command timed out after ${timeoutMs}ms\n`;
+      killGroup();
+    }, timeoutMs);
+
+    const finish = (code, signal) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      const status = timedOut ? 1 : (code ?? (signal ? 1 : 0));
+      resolveRun({
+        status,
+        timedOut,
+        out: errorMsg + stdout + '\n' + stderr,
+      });
+    };
+
+    child.stdout.on('data', (d) => {
+      const s = d.toString('utf8');
+      stdout = append(stdout, s);
+      if (stream) process.stdout.write(s);
+    });
+    child.stderr.on('data', (d) => {
+      const s = d.toString('utf8');
+      stderr = append(stderr, s);
+      if (stream) process.stderr.write(s);
+    });
+    child.on('error', (err) => {
+      errorMsg += err.message + '\n';
+      finish(1, null);
+    });
+    child.on('exit', (code, signal) => {
+      if (timedOut) {
+        child.stdout?.destroy();
+        child.stderr?.destroy();
+        finish(code, signal);
+      }
+    });
+    child.on('close', (code, signal) => {
+      finish(code, signal);
+    });
+  });
+}
+
+async function main() {
 const args = process.argv.slice(2);
-import {validateOptions} from './lib/options.mjs';
 validateOptions(args,['--dir','--url','--against'],['--draft','--build','--require-impeccable','--require-scene']);
 let dir = '', against = '', preview='';
 const requireScene=args.includes('--require-scene');
@@ -91,17 +166,13 @@ function startServer(targetDir) {
   });
 }
 
-const run = (label, cmd, cmdArgs, extraEnv = {}, runCwd = root) => {
+const run = async (label, cmd, cmdArgs, extraEnv = {}, runCwd = root) => {
   console.log(`\n==================== ${label} ====================`);
-  const res = spawnSync(cmd, cmdArgs, {
-    timeout:180000, killSignal:"SIGKILL", cwd: runCwd,
-    encoding: 'utf8',
-    maxBuffer: 12 * 1024 * 1024,
+  return runWithTimeout(cmd, cmdArgs, {
+    cwd: runCwd,
     env: { ...process.env, ...extraEnv },
+    timeoutMs: 180000,
   });
-  if (res.stdout) process.stdout.write(res.stdout);
-  if (res.stderr) process.stderr.write(res.stderr);
-  return { status: res.status ?? 1, out: (res.error?.message || '') + (res.stdout || '') + '\n' + (res.stderr || '') };
 };
 
 // Gate 3: Clean, general static/CSS craft floor (zero overfit)
@@ -211,6 +282,7 @@ async function runLiveChoreographyAndEvidenceAudit(url) {
       el.getClientRects().length && !el.checkVisibility({opacityProperty:true,visibilityProperty:true})
     ).map(el=>el.id || el.alt || el.textContent.trim().slice(0,40) || el.localName));
     if (missing.length) fails.push(label+' hidden with reduced motion: '+missing.join(', '));
+    return missing.length;
   };
   const attachErrorListeners = (page) => {
     page.on('requestfailed', req => {
@@ -280,6 +352,7 @@ async function runLiveChoreographyAndEvidenceAudit(url) {
     if(!metrics.later[label].focus) skippedChecks.push(label+' second moment (missing data-study-focus)');
   }
 
+  const flowsFound = { desktop: false, mobile: false, keyboard: false };
   const browser = await launch({ headless: true });
   try {
     // --- A. Desktop 1440x900 (Motion ON) ---
@@ -443,10 +516,10 @@ async function runLiveChoreographyAndEvidenceAudit(url) {
     }
 
     if (await hasFlow(page)) {
+      flowsFound.desktop = true;
       metrics.desktopFrames = await exercise(page, evidenceDir, 'mouse', warns,{preview});
       metrics.artifact = {found:true, selector:'[data-artifact-target]', mutated:true};
     }
-    if(!metrics.artifact.found) skippedChecks.push('unmarked interactive flow');
     await checkLinks(page,'d');
     await ctx.close();
 
@@ -613,6 +686,7 @@ async function runLiveChoreographyAndEvidenceAudit(url) {
     }
 
     if (await hasFlow(mPage)) {
+      flowsFound.mobile = true;
       metrics.mobile.frames = await exercise(mPage, evidenceDir, 'mobile', warns,{preview});
       Object.assign(metrics.mobile,{artifactTested:true, artifactMutated:true, artifactPreviewInViewport:true});
     }
@@ -676,7 +750,7 @@ async function runLiveChoreographyAndEvidenceAudit(url) {
     await assertViewport(rPage, [1440,900], 'Gate 4');
     metrics.overviews.d = await overview(rPage,join(evidenceDir,'d.png'));
     await flat(rPage,'d');
-    await reducedIntegrity(rPage,'Desktop');
+    const desktopReducedFailed = await reducedIntegrity(rPage,'Desktop');
     metrics.continuations = await pairedSheet(browser,evidenceDir,[
       {file:'m.png',label:'Phone',...metrics.overviews.m},
       {file:'d.png',label:'Desktop',...metrics.overviews.d}
@@ -690,6 +764,7 @@ async function runLiveChoreographyAndEvidenceAudit(url) {
 
     const rmCheck = await rPage.evaluate(() => {
       const isShown = (el) => {
+        if (el.closest('[hidden],[inert],[aria-hidden="true"],dialog:not([open])')) return false;
         const s = getComputedStyle(el);
         const r = el.getBoundingClientRect();
         return s.display !== 'none' && s.visibility !== 'hidden' && r.width > 0 && r.height > 0;
@@ -699,10 +774,13 @@ async function runLiveChoreographyAndEvidenceAudit(url) {
       return { hiddenHeadings, hiddenImages };
     });
     metrics.reducedMotion = rmCheck;
-    if (rmCheck.hiddenHeadings > 0 || rmCheck.hiddenImages > 0) {
+    if (!desktopReducedFailed && (rmCheck.hiddenHeadings > 0 || rmCheck.hiddenImages > 0)) {
       fails.push(`Reduced-motion static integrity failed: ${rmCheck.hiddenHeadings} heading(s) and ${rmCheck.hiddenImages} visible img(s) stuck at opacity: 0.`);
     }
-    if (await hasFlow(rPage)) metrics.keyboardFrames = await exercise(rPage, evidenceDir, 'keyboard', warns,{preview});
+    if (await hasFlow(rPage)) {
+      flowsFound.keyboard = true;
+      metrics.keyboardFrames = await exercise(rPage, evidenceDir, 'keyboard', warns,{preview});
+    }
     await checkLinks(rPage,'dReduced');
     if (build) {
       metrics.fallback='Local 404.html simulation only. Host routing unverified.';
@@ -714,6 +792,13 @@ async function runLiveChoreographyAndEvidenceAudit(url) {
       await rPage.screenshot({path:join(evidenceDir,'404.png')});
     }
     await rCtx.close();
+    if (!flowsFound.desktop && !flowsFound.mobile && !flowsFound.keyboard) {
+      skippedChecks.push('unmarked interactive flow');
+    } else {
+      if (!flowsFound.desktop) skippedChecks.push('desktop interactive flow (no visible desktop flow)');
+      if (!flowsFound.mobile) skippedChecks.push('mobile interactive flow (no visible mobile flow)');
+      if (!flowsFound.keyboard) skippedChecks.push('keyboard interactive flow (no visible reduced-motion flow)');
+    }
     if (against) {
       try { metrics.openingReview=await compareOpening(browser,against,runDir,warns,metrics); }
       catch (error) { fails.push('Reference comparison incomplete. '+error.message); }
@@ -755,8 +840,8 @@ let g2;
 let g4, impeccable;
 const strictLint=args.includes('--require-impeccable');
 try {
-  g1 = run('GATE 1: ATELIER CORE QA (WCAG, LCP, PAYLOAD, LAYOUT)', 'node', g1Args);
-  g2 = run('GATE 2: LOCAL RESOURCES AND NAVIGATION', process.execPath, [join(scriptsDir, 'navigation.mjs'), liveUrl,...(preview?['--preview']:[])]);
+  g1 = await run('GATE 1: ATELIER CORE QA (WCAG, LCP, PAYLOAD, LAYOUT)', 'node', g1Args);
+  g2 = await run('GATE 2: LOCAL RESOURCES AND NAVIGATION', process.execPath, [join(scriptsDir, 'navigation.mjs'), liveUrl,...(preview?['--preview']:[])]);
   impeccable=scanImpeccable(liveUrl,siteDir);
   writeFileSync(join(runDir,'impeccable.json'),JSON.stringify(impeccable,null,2));
   for (const scan of impeccable.scans) {
@@ -812,3 +897,10 @@ console.log('Impeccable report:',join(evidencePath,'impeccable.json'));
 if (g4.metrics.openingReview) console.log('Compare the journey with the reference:',join(evidencePath,'opening-review'));
 if (!failed) console.log('Technical checks passed. Visual review pending. Open page-pair.png, m-sequence.png and d-sequence.png, then inspect the weakest frames and the main action.');
 process.exit(failed ? 1 : 0);
+}
+
+const isDirectRun = (() => {
+  try { return Boolean(process.argv[1]) && realpathSync(resolve(process.argv[1])) === selfPath; }
+  catch { return false; }
+})();
+if (isDirectRun) await main();

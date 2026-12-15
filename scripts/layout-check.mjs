@@ -24,12 +24,16 @@
 //
 // Reuses one context per viewport and runs viewports concurrently (~4x faster than sequential contexts).
 import { launch } from './lib/pw.mjs';
+import { visit } from './lib/safe-action.mjs';
+import { validateOptions } from './lib/options.mjs';
+import { localPreview } from './lib/preview.mjs';
 
-import {visit} from './lib/safe-action.mjs';
-const argv = process.argv.slice(2);
-const url = argv.find((a) => !a.startsWith('--'));
-const asJson = argv.includes('--json');
-if (!url) { console.error('usage: layout-check.mjs <url> [--json]'); process.exit(1); }
+const parsed = validateOptions(process.argv.slice(2), [], ['--json', '--preview']);
+const rawUrl = parsed.positionals[0];
+const asJson = parsed.flags.has('--json');
+const preview = parsed.flags.has('--preview');
+if (!rawUrl) { console.error('usage: layout-check.mjs <url> [--json] [--preview]'); process.exit(1); }
+const url = localPreview(rawUrl).href;
 
 const fails = [];
 const warns = [];
@@ -65,7 +69,7 @@ async function open(w, h, { phone = false, js = true, reduced = true, settleScro
     if (truncated) add(warns,'scroll',w+'x'+h,'Scroll coverage truncated');
     await p.waitForTimeout(250);
   }
-  if (!argv.includes('--preview') && settleScroll && (w===1440 || w===390))
+  if (!preview && settleScroll && (w===1440 || w===390))
     copyByViewport.set(w,await p.evaluate(coreCopy));
   return { ctx, p };
 }
@@ -669,7 +673,7 @@ async function runPhone320() {
 }
 
 async function runNoJs(w, h, phone) {
-  if (argv.includes('--preview')) return;
+  if (preview) return;
   const { ctx, p } = await open(w, h, { phone, js: false, reduced: false, settleScroll: false });
   try {
     const res = await p.evaluate(`(() => { ${HELPERS}
@@ -759,23 +763,26 @@ async function runHover1280() {
   } finally { await ctx.close(); }
 }
 
-await Promise.all([
-  runDesktop1440(),
-  runTablet1024(),
-  runLaptop1280(),
-  runHover1280(),
-  runPhone390(),
-  runPhone320(),
-  runNoJs(1440, 900, false),
-  runNoJs(390, 844, true),
-]);
+try {
+  await Promise.all([
+    runDesktop1440(),
+    runTablet1024(),
+    runLaptop1280(),
+    runHover1280(),
+    runPhone390(),
+    runPhone320(),
+    runNoJs(1440, 900, false),
+    runNoJs(390, 844, true),
+  ]);
 
-for(const w of [1440,390]) {
-  const fallback=new Set(copyByViewport.get('static'+w));
-  for (const text of new Set(copyByViewport.get(w)))
-    if (!fallback.has(text)) add(fails,'no-js',w+'px','Missing core copy without JS: '+text.slice(0,80));
+  for(const w of [1440,390]) {
+    const fallback=new Set(copyByViewport.get('static'+w));
+    for (const text of new Set(copyByViewport.get(w)))
+      if (!fallback.has(text)) add(fails,'no-js',w+'px','Missing core copy without JS: '+text.slice(0,80));
+  }
+} finally {
+  await b.close();
 }
-await b.close();
 
 if (asJson) {
   console.log(JSON.stringify({ url, fails, warns }, null, 2));

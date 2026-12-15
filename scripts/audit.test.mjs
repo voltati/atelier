@@ -88,12 +88,12 @@ try {
     assert.deepEqual(calls, ['copy']);
     return calls;
   });
-  for (const [id, route, expected] of [[5,'/start?lang=en','GET /detail?id=4'],[6,'/redirect-test','GET /missing']]) {
+  for (const [id, route, expectedPath] of [[5,'/start?lang=en','/detail?id=4'],[6,'/redirect-test','/missing']]) {
     await probe(id, async () => {
       requests.length = 0;
       await assert.rejects(run('navigation',origin+route),/404/);
-      assert.ok(requests.includes(expected));
-      if (id===5) assert.ok(requests.includes('GET /start?id=5'));
+      assert.ok(requests.includes('HEAD '+expectedPath) || requests.includes('GET '+expectedPath));
+      if (id===5) assert.ok(requests.includes('HEAD /start?id=5') || requests.includes('GET /start?id=5'));
       return [...requests];
     });
   }

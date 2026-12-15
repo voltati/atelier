@@ -22,19 +22,18 @@ const scriptsDir = dirname(selfPath);
 
 import {styles} from './lib/source.mjs';
 import {safeControl,visit} from './lib/safe-action.mjs';
-const argv = process.argv.slice(2);
 import {validateOptions} from './lib/options.mjs';
-validateOptions(argv,['--dir','--out','--port','--url'],['--fast','--draft','--preview','--skip-look']);
-const arg = (k, d) => { const i = argv.indexOf(k); return i > -1 && argv[i + 1] ? argv[i + 1] : d; };
-const siteDir = resolve(arg('--dir', argv.find((a) => !a.startsWith('--')) || '.'));
-const outDir = resolve(arg('--out', join(siteDir, '.qa', 'qa-latest')));
-const requestedPort = Number(arg('--port', '0'));
-const externalUrl = arg('--url', '');
-const fastOnly = argv.includes('--fast');
-const skipLook = argv.includes('--skip-look');
-const isDraft = argv.includes('--draft');
-
-const preview=argv.includes('--preview');
+import {localPreview} from './lib/preview.mjs';
+const argv = process.argv.slice(2);
+const parsed = validateOptions(argv,['--dir','--out','--port','--url'],['--fast','--draft','--preview','--skip-look']);
+const siteDir = resolve(parsed.values['--dir'] || parsed.positionals[0] || '.');
+const outDir = resolve(parsed.values['--out'] || join(siteDir, '.qa', 'qa-latest'));
+const requestedPort = Number(parsed.values['--port'] || '0');
+const externalUrl = parsed.values['--url'] ? localPreview(parsed.values['--url']).href : '';
+const fastOnly = parsed.flags.has('--fast');
+const skipLook = parsed.flags.has('--skip-look');
+const isDraft = parsed.flags.has('--draft');
+const preview = parsed.flags.has('--preview');
 if (fastOnly && preview) throw Error('--fast --preview would run zero checks');
 if (!preview && !existsSync(join(siteDir, 'index.html'))) {
   console.error(`no index.html in ${siteDir}`);
@@ -211,35 +210,48 @@ async function runRenderedAudit(url,mobile=false) {
     await scanAccessibility('Initial');
     if (!preview) {
       for (const list of await p.locator('[role=tablist]:visible').all()) {
-        const current = list.locator('[role=tab][aria-selected=true]');
-        const other = list.locator('[role=tab]:visible:not([aria-selected=true])').first();
-        if (!await other.count()) continue;
-        const original = await safeControl(current);
-        const next = await safeControl(other);
-        for (const tab of [next,original]) {
-          await (await safeControl(tab)).click({timeout:2500});
-          if (!await tab.evaluate((el,previous)=>{
-            const panel=document.getElementById(el.getAttribute('aria-controls'));
-            const prior=document.getElementById(previous.getAttribute('aria-controls'));
-            return prior && prior!==panel && previous.ariaSelected!=='true' &&
-              !prior.checkVisibility({opacityProperty:true,visibilityProperty:true}) &&
-              el.ariaSelected==='true' && panel?.checkVisibility({opacityProperty:true,visibilityProperty:true});
-          },tab===next?original:next)) auditFails.push('Tab did not select its associated panel');
-          else if (tab===next) await scanAccessibility('Selected tab');
+        try {
+          const current = list.locator('[role=tab][aria-selected=true]');
+          const currentCount = await current.count();
+          if (currentCount !== 1) {
+            auditFails.push(`Tablist must have exactly 1 selected tab (found ${currentCount})`);
+            continue;
+          }
+          const other = list.locator('[role=tab]:visible:not([aria-selected=true])').first();
+          if (!await other.count()) continue;
+          const original = await safeControl(current);
+          const next = await safeControl(other);
+          for (const tab of [next,original]) {
+            await (await safeControl(tab)).click({timeout:2500});
+            if (!await tab.evaluate((el,previous)=>{
+              const panel=document.getElementById(el.getAttribute('aria-controls'));
+              const prior=document.getElementById(previous.getAttribute('aria-controls'));
+              return prior && prior!==panel && previous.ariaSelected!=='true' &&
+                !prior.checkVisibility({opacityProperty:true,visibilityProperty:true}) &&
+                el.ariaSelected==='true' && panel?.checkVisibility({opacityProperty:true,visibilityProperty:true});
+            },tab===next?original:next)) auditFails.push('Tab did not select its associated panel');
+            else if (tab===next) await scanAccessibility('Selected tab');
+          }
+        } catch (err) {
+          auditFails.push(`Tablist check failed: ${err.message.split('\n')[0]}`);
         }
       }
       for (const opener of await p.locator('[data-open-dialog]:visible').all()) {
         const selector=await opener.getAttribute('data-open-dialog');
-        const dialog=p.locator(selector).and(p.locator('dialog'));
-        if (await dialog.count()!==1 || await dialog.isVisible()) {
-          auditFails.push('Missing, ambiguous or already open dialog '+selector);
-          continue;
+        try {
+          const dialog=p.locator(selector).and(p.locator('dialog'));
+          if (await dialog.count()!==1 || await dialog.isVisible()) {
+            auditFails.push('Missing, ambiguous or already open dialog '+selector);
+            continue;
+          }
+          await (await safeControl(opener)).click({timeout:2500});
+          if (!await dialog.isVisible()) auditFails.push('Dialog did not open '+selector);
+          else await scanAccessibility('Open '+selector);
+          await p.keyboard.press('Escape');
+          if (await dialog.isVisible()) auditFails.push('Dialog did not close '+selector);
+        } catch (err) {
+          auditFails.push(`Dialog opener check failed (${selector}): ${err.message.split('\n')[0]}`);
         }
-        await (await safeControl(opener)).click({timeout:2500});
-        if (!await dialog.isVisible()) auditFails.push('Dialog did not open '+selector);
-        else await scanAccessibility('Open '+selector);
-        await p.keyboard.press('Escape');
-        if (await dialog.isVisible()) auditFails.push('Dialog did not close '+selector);
       }
     }
     await ctx.close();
@@ -282,7 +294,19 @@ if (fastOnly) {
         return { ok: false, data, stderr: String(e.stderr || e.message) };
       },
     );
-    const axeP = Promise.all([runRenderedAudit(baseUrl),runRenderedAudit(baseUrl,true)]).then(([wide,phone])=>({
+    const safeRenderedAudit = async (u, mobile = false) => {
+      try {
+        return await runRenderedAudit(u, mobile);
+      } catch (err) {
+        return {
+          auditFails: [`Rendered audit error: ${err.message.split('\n')[0]}`],
+          auditWarns: [],
+          transferKB: 0,
+          traffic: { encoded: 0, decoded: 0, cached: 0, thirdParty: 0 },
+        };
+      }
+    };
+    const axeP = Promise.all([safeRenderedAudit(baseUrl),safeRenderedAudit(baseUrl,true)]).then(([wide,phone])=>({
       transferKB:Math.max(wide.transferKB,phone.transferKB),
       traffic:{desktop:wide.traffic,phone:phone.traffic},
       auditFails:[...wide.auditFails,...phone.auditFails.map(x=>'Phone '+x)],
@@ -308,11 +332,15 @@ if (fastOnly) {
 
     // 4. Throttled mobile LCP (< 2500 ms FAIL gate; warns > 2000 ms)
     let lcpOut = '';
+    let lcpOk = true;
     try { lcpOut = execFileSync('node', [join(scriptsDir, 'lcp.mjs'), baseUrl, '--runs', isDraft?'1':'3'], { encoding: 'utf8' }).trim(); }
-    catch (e) { lcpOut = String(e.stderr || e.message).trim(); }
+    catch (e) {
+      lcpOk = false;
+      lcpOut = [String(e.stdout || '').trim(), String(e.stderr || '').trim()].filter(Boolean).join('\n') || String(e.message || '').trim();
+    }
     const m = lcpOut.match(/LCP\s+(\d+)\s*ms/);
     const lcpMs = m ? Number(m[1]) : 9999;
-    rec('phoneLcp', lcpMs < qa.lcp ? 'PASS' : 'FAIL', `${lcpOut}${lcpMs >= qa.target && lcpMs < qa.lcp ? ' (above 2000 ms studio target)' : ''}`);
+    rec('phoneLcp', lcpOk && lcpMs < qa.lcp ? 'PASS' : 'FAIL', `${lcpOut}${lcpOk && lcpMs >= qa.target && lcpMs < qa.lcp ? ' (above 2000 ms studio target)' : ''}`);
   } finally {
     if (ownedSrv) ownedSrv.srv.kill('SIGTERM');
   }
