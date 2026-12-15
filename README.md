@@ -1,8 +1,8 @@
 # Atelier 2
 
-**Atelier 2.0.0** designs and builds responsive websites, including redesigns in an existing codebase. Invoke it with `$atelier`.
+**Atelier 2.0.1** designs and builds responsive websites, including redesigns in an existing codebase. Invoke it with `$atelier`.
 
-## Audit fixes after 2.0.0
+## What changed in 2.0.1
 
 - **Browser QA** checks each visible flow, keyboard reachability, mobile accessibility, link destinations and the result of reversing an interaction. QA blocks form submissions and write requests. Reference capture leaves consent prompts untouched.
 - **Static publishing** follows browser modules, resolves assets relative to their documents and checks manifest and social images. Preview builds rewrite production URLs. Rebuilding a folder also refreshes its existing publisher-owned ZIP.
