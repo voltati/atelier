@@ -73,3 +73,60 @@ test('QA checks later flows, rejects unreachable controls and blocks writes',asy
   await page.setContent('<section data-qa-flow><button tabindex="-1">Skipped</button><p data-qa-result>Before</p></section>');
   await assert.rejects(exercise(page,dir,'keyboard'),/unreachable/);
 });
+
+test('data-split-hover preserves element children and listeners while wrapping direct text nodes',async t=>{
+  const browser=await launch();
+  t.after(()=>browser.close());
+  const page=await browser.newPage();
+  await page.setContent(`
+    <button id="icon-btn" data-split-hover><svg class="ico" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg> Explore</button>
+    <button id="strong-btn" data-split-hover><strong>Original</strong></button>
+    <button id="span-btn" data-split-hover><span class="badge">New</span> Launch</button>
+  `);
+  await page.evaluate(()=>{
+    window.__refs={
+      svg:document.querySelector('#icon-btn svg'),
+      strong:document.querySelector('#strong-btn strong'),
+      span:document.querySelector('#span-btn span'),
+    };
+    window.__clicks={svg:0,strong:0,span:0};
+    window.__refs.svg.addEventListener('click',()=>window.__clicks.svg++);
+    window.__refs.strong.addEventListener('click',()=>window.__clicks.strong++);
+    window.__refs.span.addEventListener('click',()=>window.__clicks.span++);
+  });
+  await page.addScriptTag({path:join(import.meta.dirname,'../assets/atelier-engine.js')});
+
+  const result=await page.evaluate(()=>{
+    const iconBtn=document.querySelector('#icon-btn');
+    const strongBtn=document.querySelector('#strong-btn');
+    const spanBtn=document.querySelector('#span-btn');
+    window.__refs.svg.dispatchEvent(new MouseEvent('click'));
+    window.__refs.strong.dispatchEvent(new MouseEvent('click'));
+    window.__refs.span.dispatchEvent(new MouseEvent('click'));
+    return {
+      svgSame:iconBtn.querySelector('svg')===window.__refs.svg,
+      iconShA:iconBtn.querySelector('.sh-wrap .sh-a')?.textContent,
+      iconShB:iconBtn.querySelector('.sh-wrap .sh-b')?.textContent,
+      iconShBHidden:iconBtn.querySelector('.sh-wrap .sh-b')?.getAttribute('aria-hidden'),
+      iconLeadSpace:iconBtn.childNodes[1]?.nodeType===Node.TEXT_NODE ? iconBtn.childNodes[1].nodeValue : null,
+      strongSame:strongBtn.querySelector('strong')===window.__refs.strong,
+      strongText:strongBtn.querySelector('strong')?.textContent,
+      strongWraps:strongBtn.querySelectorAll('.sh-wrap').length,
+      spanSame:spanBtn.querySelector('span.badge')===window.__refs.span,
+      spanShA:spanBtn.querySelector('.sh-wrap .sh-a')?.textContent,
+      clicks:window.__clicks,
+    };
+  });
+
+  assert.equal(result.svgSame,true);
+  assert.equal(result.iconShA,'Explore');
+  assert.equal(result.iconShB,'Explore');
+  assert.equal(result.iconShBHidden,'true');
+  assert.equal(result.iconLeadSpace,' ');
+  assert.equal(result.strongSame,true);
+  assert.equal(result.strongText,'Original');
+  assert.equal(result.strongWraps,0);
+  assert.equal(result.spanSame,true);
+  assert.equal(result.spanShA,'Launch');
+  assert.deepEqual(result.clicks,{svg:1,strong:1,span:1});
+});

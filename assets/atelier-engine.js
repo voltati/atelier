@@ -359,21 +359,29 @@
   // 5. Pointer & Micro-Interaction Primitives (strictly guarded: non-touch, fine-pointer, motionAllowed)
   if (motionAllowed() && isFinePointer()) {
     document.querySelectorAll('[data-split-hover]').forEach((el) => {
-      if (el.children.length) return;
-      const label = (el.textContent || '').trim();
-      if (!label) return;
-      el.textContent = '';
-      const wrap = document.createElement('span');
-      wrap.className = 'sh-wrap';
-      const a = document.createElement('span');
-      a.className = 'sh-a';
-      a.textContent = label;
-      const b = document.createElement('span');
-      b.className = 'sh-b';
-      b.setAttribute('aria-hidden', 'true');
-      b.textContent = label;
-      wrap.append(a, b);
-      el.append(wrap);
+      if (el.dataset.splitHoverInit) return;
+      el.dataset.splitHoverInit = '1';
+      for (const node of [...el.childNodes]) {
+        if (node.nodeType !== Node.TEXT_NODE) continue;
+        const match = (node.nodeValue || '').match(/^(\s*)([\s\S]*?\S)(\s*)$/);
+        if (!match) continue;
+        const [, lead, label, trail] = match;
+        const frag = document.createDocumentFragment();
+        if (lead) frag.append(document.createTextNode(lead));
+        const wrap = document.createElement('span');
+        wrap.className = 'sh-wrap';
+        const a = document.createElement('span');
+        a.className = 'sh-a';
+        a.textContent = label;
+        const b = document.createElement('span');
+        b.className = 'sh-b';
+        b.setAttribute('aria-hidden', 'true');
+        b.textContent = label;
+        wrap.append(a, b);
+        frag.append(wrap);
+        if (trail) frag.append(document.createTextNode(trail));
+        node.replaceWith(frag);
+      }
     });
   }
 

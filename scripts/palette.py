@@ -62,12 +62,26 @@ def main():
     a = ap.parse_args()
     crops = {}  # several crops of one photo each become their own row (the sign AND the awning)
     for c in a.crop:
-        f, box = c.split('=')
-        vals = list(map(float, box.split(',')))
+        parts = c.split('=')
+        if len(parts) != 2 or not parts[0] or not parts[1]:
+            ap.error('Invalid crop format (expected FILE=x,y,w,h): ' + c)
+        f, box = parts
+        raw = box.split(',')
+        if len(raw) != 4:
+            ap.error('Invalid crop box (expected 4 numbers): ' + c)
+        try:
+            vals = [float(v) for v in raw]
+        except ValueError:
+            ap.error('Invalid crop numbers: ' + c)
+        if not all(map(math.isfinite, vals)):
+            ap.error('Invalid crop numbers: ' + c)
+        x, y, w, h = vals
+        if x < 0 or y < 0 or w <= 0 or h <= 0 or (max(vals) <= 1.0 and (x + w > 1.0 + 1e-9 or y + h > 1.0 + 1e-9)):
+            ap.error('Invalid crop bounds: ' + c)
         matches = [p for p in a.photos if os.path.realpath(p)==os.path.realpath(f)]
         if not matches and f == os.path.basename(f):
             matches = [p for p in a.photos if os.path.basename(p)==f]
-        if len(matches)!=1 or len(vals)!=4 or not all(map(math.isfinite, vals)):
+        if len(matches)!=1:
             ap.error('Invalid or ambiguous crop '+c)
         crops.setdefault(matches[0], []).append(tuple(vals))
     os.makedirs(a.out, exist_ok=True)
@@ -104,12 +118,17 @@ def main():
         thumb.thumbnail((260,240))
         rows.append((thumb, name, chroma, rest))
         for c in chroma:
+            contrib = c['C'] * math.sqrt(c['share'])
             hit = next((m for m in merged if abs(m['L'] - c['L']) < 0.06 and abs(m['C'] - c['C']) < 0.05 and min(abs(m['H'] - c['H']), 360 - abs(m['H'] - c['H'])) < 14), None)
             if hit:
                 if p not in hit['from']: hit['from'].append(p)
-                hit['score'] += c['C'] * math.sqrt(c['share'])
-            else: merged.append({**c, 'from': [p], 'score': c['C'] * math.sqrt(c['share'])})
+                hit['scores'][p] = max(hit['scores'].get(p, 0.0), contrib)
+                hit['score'] = sum(hit['scores'].values())
+            else:
+                merged.append({**c, 'from': [p], 'scores': {p: contrib}, 'score': contrib})
     merged.sort(key=lambda m: (-len(m['from']), -m['score']))
+    for m in merged:
+        m.pop('scores', None)
     # Board
     W, rowH, sw = 1200, 200, 120
     for offset in range(0, len(rows), 24):

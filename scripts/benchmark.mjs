@@ -2,7 +2,7 @@
 // Trusted local prototype folders. Serve only blind/, never the answer key.
 import { randomInt } from 'node:crypto';
 import { lstatSync, mkdtempSync, renameSync, rmSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { skillVersion } from './lib/version.mjs';
 
@@ -32,10 +32,12 @@ export function prepare(root,baseline='1.3.2'){
       cpSync(src,join(pending,name,side),{recursive:true,filter:f=>{
         const stat=lstatSync(f);
         if(stat.isSymbolicLink()) throw Error('Symlink in prototype '+f);
-        if(stat.isDirectory()) return !/(?:^|[/\\])(?:[._][^/\\]*|node_modules|captures|boards)$/.test(f);
-        if(!/\.(?:html?|css|m?js|webmanifest|woff2?|ttf|otf|svg|png|jpe?g|avif|gif|webp|ico|mp[34]|webm|wav|json)$/i.test(f) ||
-           /(?:^|[/\\])(?:package(?:-lock)?|tsconfig|redlines)\.json$/i.test(f)) return false;
-        if(/\.(?:html?|css|m?js|json)$/i.test(f) && /\b(?:atelier[- ]?v?\d+\.\d+|baseline revision|candidate revision)\b/i.test(readFileSync(f,'utf8')))
+        const entry=basename(f);
+        if(f!==src && (entry.startsWith('.') || entry.startsWith('_'))) return false;
+        if(stat.isDirectory()) return f===src || !['node_modules','captures','boards'].includes(entry);
+        if(!/\.(?:html?|css|m?js|webmanifest|woff2?|ttf|otf|svg|png|jpe?g|avif|gif|webp|ico|mp[34]|webm|wav|json)$/i.test(entry) ||
+           /^(?:package(?:-lock)?|tsconfig|redlines|palette|triage|impeccable)\.json$/i.test(entry)) return false;
+        if(/\.(?:html?|css|m?js|json|svg|webmanifest)$/i.test(entry) && /\b(?:atelier[- ]?v?\d+\.\d+|baseline revision|candidate revision)\b/i.test(readFileSync(f,'utf8')))
           throw Error('Revision hint in '+f);
         return true;
       }});

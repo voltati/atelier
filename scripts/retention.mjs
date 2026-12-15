@@ -3,10 +3,22 @@ import {lstatSync,readFileSync,readdirSync,realpathSync,rmSync} from 'node:fs';
 import {join,resolve} from 'node:path';
 
 const [site,flag,...extra]=process.argv.slice(2);
-if (!site || extra.length || (flag && flag!=='--apply'))
-  throw Error('Usage: node scripts/retention.mjs SITE [--apply]');
+if (!site || site.startsWith('-') || extra.length || (flag && flag!=='--apply')) {
+  console.error('Usage: node scripts/retention.mjs SITE [--apply]');
+  process.exit(1);
+}
 const root=resolve(site,'.qa');
-if (realpathSync(root)!==root) throw Error('Refusing linked evidence directory');
+let rootStat;
+try {
+  rootStat=lstatSync(root);
+} catch (error) {
+  if (error?.code==='ENOENT') {
+    console.log('Nothing to clean (0 B)');
+    process.exit(0);
+  }
+  throw error;
+}
+if (rootStat.isSymbolicLink() || realpathSync(root)!==root) throw Error('Refusing linked evidence directory');
 
 function size(path) {
   const stat=lstatSync(path);
