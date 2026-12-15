@@ -4,7 +4,7 @@ For the fixes, regression coverage and remaining limits, see the [verification r
 
 Reviewed commit `8c1449a` on 15 December 2026. Scope includes the workflow, technical contract, static publisher, board renderer, browser QA, optional engine, asset utilities and benchmark. This is a findings list. No product changes were applied.
 
-**96 findings** — 10 P1, 59 P2, 13 P3 and 14 performance opportunities. Of the 82 correctness and workflow findings, 35 were reproduced locally and 47 came from source inspection. All ten P1 cases have a [repeatable local diagnostic](audit/reproduce.mjs). Three performance entries include measurements.
+**96 findings** — 10 P1, 59 P2, 13 P3 and 14 performance opportunities. Of the 82 correctness and workflow findings, 35 were reproduced locally and 47 came from source inspection. All ten P1 cases are now covered as individual regression tests in [scripts/audit.test.mjs](scripts/audit.test.mjs) (replacing the retired `audit/reproduce.mjs` diagnostic). Three performance entries include measurements.
 
 **Fix first** — prevent unintended actions during inspection, make the release checks test the actual destination and visible result, then tighten packaging. A green run can currently coexist with a broken link, an invisible signature sequence or a missing module. Batching the publisher’s HTML parsing cut median parser time for 101 small documents from 3.842s to 0.039s in an isolated experiment. Full build savings remain unmeasured.
 
@@ -158,9 +158,9 @@ Reviewed commit `8c1449a` on 15 December 2026. Scope includes the workflow, tech
 - Additional checks used temporary sites, a local HTTP request log, direct Chromium helper calls, local clipboard and window stubs, and a mocked font provider. No real messages, public deployments or external reference-site interactions were performed. The mock verified code paths, not provider compatibility. Source-inspection findings were not all reproduced end to end. Speed estimates are opportunities, not speedups already achieved.
 - Timings are local observations with concurrent work on the host. Repeat on the same hardware with an idle baseline before setting performance budgets. The existing suite passing establishes a baseline for this revision and leaves the cases above open.
 
-### Reproduce all P1 findings
+### Verify all P1 findings
 
-Run `node audit/reproduce.mjs` after installing the locked dependencies and Chromium. It creates temporary sites and a loopback-only server, cancels form submission, stubs clipboard and window opening, and removes its temporary evidence on exit. Each JSON row reports the observed behavior for one finding. Exit zero means **the ten defects were reproduced** on this revision. A row marked investigate needs review after a change. The diagnostic is separate from the product test suite. Convert its assertions to the proposed expected behavior as each defect is fixed.
+Run `npm test` or `node --test scripts/audit.test.mjs` after installing the locked dependencies and Chromium. The original `audit/reproduce.mjs` diagnostic was retired once all ten P1 regressions were fixed and migrated into individual `node:test` cases in [scripts/audit.test.mjs](scripts/audit.test.mjs) (with supporting non-browser and browser regression suites in [scripts/audit-static.test.mjs](scripts/audit-static.test.mjs) and [scripts/audit-browser.test.mjs](scripts/audit-browser.test.mjs)). Each test creates isolated temporary sites and a loopback-only server, cancels form submission, stubs clipboard and window opening, and cleans up its temporary evidence on exit.
 
 ### Quick local checks
 
