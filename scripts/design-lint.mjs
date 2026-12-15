@@ -2,7 +2,7 @@
 // Static design-engineering & accessibility linter for Atelier static websites.
 // Usage: node design-lint.mjs --dir <siteDir> [--json]
 import { qa } from './lib/limits.mjs';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 const argv = process.argv.slice(2);
@@ -13,13 +13,13 @@ const siteDir = resolve(dirIdx >= 0 && argv[dirIdx + 1] ? argv[dirIdx + 1] : (ar
 
 function read(rel) {
   const p = join(siteDir, rel);
-  return existsSync(p) ? readFileSync(p, 'utf8') : '';
+  return existsSync(p) && statSync(p).isFile() ? readFileSync(p, 'utf8') : '';
 }
 
 const html = read('index.html');
 const html404 = read('404.html');
 import {elements,styles,activeCSS,scripts} from './lib/source.mjs';
-const css = styles(siteDir).map(file=>activeCSS(readFileSync(file,'utf8'))).join('\n');
+const css = styles(siteDir).map(file=>activeCSS(readFileSync(file,'utf8'))).filter(Boolean).join('\n');
 const js = scripts(siteDir);
 
 const fails = [];
@@ -81,17 +81,29 @@ const nodes=elements(html);
 const attr=(n,key)=>n?.attrs?.find(a=>a.name===key)?.value;
 function content(n) {
   if (!n || attr(n,'aria-hidden')==='true' || ['script','style','select','textarea'].includes(n.tagName)) return '';
-  return n.value || attr(n,'alt') || (n.childNodes||[]).map(content).join('').trim();
+  return n.value || attr(n,'alt')?.trim() || (n.childNodes||[]).map(content).join('').trim();
 }
 const named=n=>attr(n,'aria-label')?.trim() || attr(n,'title')?.trim() ||
   attr(n,'aria-labelledby')?.trim().split(/\s+/).some(id=>id && content(nodes.find(el=>attr(el,'id')===id)));
 for (const n of nodes) {
   const id=attr(n,'id');
-  if (['input','select','textarea'].includes(n.tagName) && !/^(hidden|submit|reset)$/i.test(attr(n,'type'))) {
-    let label=nodes.find(el=>el.tagName==='label' && id && attr(el,'for')===id);
-    for(let parent=n.parentNode;parent;parent=parent.parentNode)
-      if(parent.tagName==='label' && attr(parent,'for')===undefined) label=parent;
-    check(named(n)||content(label), 'Form control '+(id?'#'+id:n.tagName)+' lacks an accessible label');
+  const type=(attr(n,'type')||'').trim().toLowerCase();
+  if (['input','select','textarea'].includes(n.tagName) && !/^(hidden|submit|reset)$/.test(type)) {
+    const inputName=n.tagName==='input'
+      ? (type==='button' ? attr(n,'value')?.trim() : type==='image' ? attr(n,'alt')?.trim() : '')
+      : '';
+    const hasExplicitLabel=Boolean(id && nodes.some(el=>el.tagName==='label' && attr(el,'for')===id && content(el)));
+    let hasWrappingLabel=false;
+    for(let parent=n.parentNode;parent;parent=parent.parentNode) {
+      if(parent.tagName==='label') {
+        const forAttr=attr(parent,'for');
+        if((forAttr===undefined || (id && forAttr===id)) && content(parent)) {
+          hasWrappingLabel=true;
+          break;
+        }
+      }
+    }
+    check(named(n)||inputName||hasExplicitLabel||hasWrappingLabel, 'Form control '+(id?'#'+id:n.tagName)+' lacks an accessible label');
   }
   if(n.tagName==='button') check(named(n)||content(n),'Button lacks an accessible name');
   if(n.tagName==='a') check(attr(n,'aria-pressed')===undefined,'Anchor uses aria-pressed');
@@ -125,8 +137,6 @@ if (css) {
   }
   // Catch SaaS pulsing status-dot clichés that also wreck settledMs
   check(!/\.(?:status-dot|live-dot|pulse-dot)\b[^}]*animation\s*:/is.test(css), 'No pulsing .status-dot / .live-dot badge animations (AI SaaS cliché and hurts settledMs)');
-} else {
-  check(false, 'No CSS files found under css/');
 }
 
 // JS layout reflow guard

@@ -61,12 +61,16 @@ export function parseColor(str) {
     if (extra.length || ![3,4].includes(values.length) || !values.every(x=>/^[+-]?(?:\d*\.)?\d+%?$/.test(x) && Number.isFinite(parseFloat(x))))
       throw Error('Invalid RGB: '+s);
     const [r,g,b,a=1]=values.map((v,i)=>parseFloat(v)/(v.endsWith('%')?100:i===3?1:255));
-    if (a!==1) throw Error('Translucent color requires a known background: '+s);
     const clamp=v=>Math.max(0,Math.min(1,v));
+    if (clamp(a)<1) throw Error('Translucent color requires a known background: '+s);
     return {r:clamp(r),g:clamp(g),b:clamp(b),inGamut:[r,g,b].every(v=>v>=0 && v<=1)};
   }
-  const ok = s.match(/^oklch\(\s*([\d.]+%?)\s+([\d.]+)\s+([\d.]+)(?:deg)?\s*\)$/i);
+  const ok = s.match(/^oklch\(\s*([\d.]+%?)\s+([\d.]+)\s+([\d.]+)(?:deg)?(?:\s*\/\s*([+-]?(?:\d*\.)?\d+%?))?\s*\)$/i);
   if (ok) {
+    if (ok[4] !== undefined) {
+      const a = parseFloat(ok[4]) / (ok[4].endsWith('%') ? 100 : 1);
+      if (Math.max(0, Math.min(1, a)) < 1) throw Error('Translucent color requires a known background: ' + s);
+    }
     const L = ok[1].endsWith('%') ? parseFloat(ok[1]) / 100 : parseFloat(ok[1]);
     return oklchToSrgb(L, parseFloat(ok[2]), parseFloat(ok[3]));
   }
@@ -123,17 +127,32 @@ if (argv.includes('--pair')) {
   for (const path of files) {
     const css=postcss.parse(readFileSync(path,'utf8'),{from:path});
     css.walkRules(rule=>{
-      const conditions=[];
-      for(let node=rule.parent;node && node.type!=='root';node=node.parent)
-        conditions.unshift(node.selector || '@'+node.name+' '+node.params);
-      for(const selector of rule.selectors) {
-        const scope=[...conditions,selector].join(' ');
-        const store=/^(:root|html)$/.test(scope) ? roots : scopes;
-        const defs=store.get(scope) ?? {};
-        for(const decl of rule.nodes) {
-          if(decl.type==='decl' && decl.prop.startsWith('--')) defs[decl.prop]=decl.value;
+      const atConditions=[], parentSelectors=[];
+      for(let node=rule.parent;node && node.type!=='root';node=node.parent) {
+        if (node.type==='atrule') {
+          if (node.name.toLowerCase()==='layer') continue;
+          atConditions.unshift('@'+node.name+' '+node.params);
+        } else if (node.selector) {
+          parentSelectors.unshift(node.selector);
         }
-        if(Object.keys(defs).length) store.set(scope,defs);
+      }
+      for(const selector of rule.selectors) {
+        const selectorPath=[...parentSelectors,selector].join(' ');
+        const scope=[...atConditions,selectorPath].join(' ');
+        const isRoot=atConditions.length===0 && /^(:root|html)$/.test(selectorPath);
+        if (isRoot) {
+          const defs=roots.get(selectorPath) ?? {};
+          for(const decl of rule.nodes) {
+            if(decl.type==='decl' && decl.prop.startsWith('--')) defs[decl.prop]=decl.value;
+          }
+          if(Object.keys(defs).length) roots.set(selectorPath,defs);
+        } else {
+          const entry=scopes.get(scope) ?? {atConditions,selectorPath,defs:{}};
+          for(const decl of rule.nodes) {
+            if(decl.type==='decl' && decl.prop.startsWith('--')) entry.defs[decl.prop]=decl.value;
+          }
+          if(Object.keys(entry.defs).length) scopes.set(scope,entry);
+        }
       }
     });
   }
@@ -141,27 +160,72 @@ if (argv.includes('--pair')) {
   if (argv.includes('--require-root')) for (const key of ['--ink','--ground'])
     if (!(key in base)) missing.push('Missing root '+key);
   const result = {file,files,tokens:[],pairs:[],outOfGamut:[],coreFails:[],missing};
-  for (const [scope,overrides] of [['base',{}],...scopes]) {
-  const rawDefs = {...base,...overrides};
+  const CORE_TOKENS = new Set(['--ink','--ground','--paper','--surface','--muted','--ink-muted']);
+  const CYCLE = Symbol('cycle');
+  const referencedBy = (defs, seedKeys) => {
+    const needed = new Set(seedKeys);
+    const queue = [...needed];
+    while (queue.length) {
+      const k = queue.pop();
+      const val = defs[k];
+      if (typeof val !== 'string') continue;
+      for (const m of val.matchAll(/var\(\s*(--[\w-]+)/gi)) {
+        if (!needed.has(m[1])) {
+          needed.add(m[1]);
+          queue.push(m[1]);
+        }
+      }
+    }
+    return needed;
+  };
+  let baseColorKeys = new Set();
+  for (const [scope,entry] of [['base',{atConditions:[],selectorPath:'',defs:{}}],...scopes]) {
+  const {atConditions,selectorPath,defs:overrides}=entry;
+  const rawDefs = {...base};
+  if (atConditions.length>0 && selectorPath!==':root' && selectorPath!=='html') {
+    const condPrefix=atConditions.join(' ');
+    Object.assign(
+      rawDefs,
+      scopes.get(condPrefix+' html')?.defs,
+      scopes.get(condPrefix+' :root')?.defs,
+      scopes.get(selectorPath)?.defs,
+    );
+  }
+  Object.assign(rawDefs,overrides);
   const resolveVal = (name, seen = new Set()) => {
-    if (seen.has(name) || !(name in rawDefs)) return null;
+    if (seen.has(name)) return CYCLE;
+    if (!(name in rawDefs)) return null;
     seen.add(name);
     const val = rawDefs[name];
     function resolveExpression(value) {
       const match=value.trim().match(/^var\(\s*(--[\w-]+)\s*(?:,\s*(.+))?\)$/i);
       if (!match) return value.trim();
-      return resolveVal(match[1],new Set(seen)) ?? (match[2]?resolveExpression(match[2]):null);
+      const resolved=resolveVal(match[1],new Set(seen));
+      if (resolved===CYCLE) return CYCLE;
+      if (resolved!==null) return resolved;
+      return match[2]?resolveExpression(match[2]):null;
     }
     return resolveExpression(val);
   };
   const vars = {};
   for (const name of Object.keys(rawDefs)) {
     const val = resolveVal(name);
-    if (!val) continue;
+    if (!val || val===CYCLE) continue;
     try {
       const parsed=parseColor(val);
       vars[name]={raw:rawDefs[name],resolved:val,hex:toHex(parsed),parsed,lum:luminance(parsed)};
     } catch { /* Semantic tokens are reported below. */ }
+  }
+  if (scope==='base') {
+    baseColorKeys=new Set(Object.keys(vars));
+  } else {
+    const seedKeys=new Set([
+      ...Object.keys(vars),
+      ...baseColorKeys,
+      ...[...CORE_TOKENS].filter(k=>k in rawDefs),
+    ]);
+    const relevant=referencedBy(rawDefs,seedKeys);
+    if (!Object.keys(overrides).some(k=>relevant.has(k))) continue;
   }
   const fgPat = /(?:^|-)(ink|fg|text|muted|error|success|warning|gold|accent|testo|inchiostro)(?:-|$)/i;
   const bgPat = /(?:^|-)(ground|bg|surface|paper|card|paint|band|door|blush|pink|yellow|mint|lilac|cream|dark|deep|accent|sfondo|carta|fondo)(?:-|$)/i;
@@ -229,16 +293,27 @@ if (argv.includes('--pair')) {
     console.log('Usage:\n  contrast.mjs "#170F12/#FF78B4" ...\n  contrast.mjs --pair "<fg>" "<bg>" [--json]\n  contrast.mjs --css css/site.css [--json]');
     process.exit(1);
   }
+  const findPairSlash = (str) => {
+    let depth = 0;
+    for (let i = 0; i < str.length; i++) {
+      if (str[i] === '(') depth++;
+      else if (str[i] === ')') depth = Math.max(0, depth - 1);
+      else if (str[i] === '/' && depth === 0) return i;
+    }
+    return -1;
+  };
   const results = [];
   for (const p of pos) {
-    const slash = p.indexOf('/');
+    const slash = findPairSlash(p);
     if (slash < 0) { console.error(`expected fg/bg pair: ${p}`); process.exit(1); }
     const a = p.slice(0, slash).trim();
     const b = p.slice(slash + 1).trim();
-    const r = contrastRatio(parseColor(a), parseColor(b));
-    if (check && r<4.5) process.exitCode=1;
+    const fg = parseColor(a);
+    const bg = parseColor(b);
+    const r = contrastRatio(fg, bg);
+    if (check && (r < 4.5 || !fg.inGamut || !bg.inGamut)) process.exitCode = 1;
     const v = badge(r);
-    results.push({ fg: a, bg: b, ratio: +r.toFixed(2), verdict: v });
+    results.push({ fg: a, bg: b, fgInGamut: fg.inGamut, bgInGamut: bg.inGamut, ratio: +r.toFixed(2), verdict: v });
     if (!asJson) console.log(`${a} on ${b}: ${r.toFixed(2)} ${v}`);
   }
   if (asJson) console.log(JSON.stringify(results, null, 2));
