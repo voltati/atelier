@@ -4,6 +4,7 @@ export const thresholds = `| Check | Blocking | Advisory |
 |---|---|---|
 | Mobile LCP | ≥ ${qa.lcp} ms | ≥ ${qa.target} ms |
 | Initial transfer (rounded) | — | > ${qa.payload} KiB |
+| Visible non-inline tap target | < 24px | Primary height < 44px |
 | Fixed chrome / short bar controls / target side | — | > ${qa.chrome}px / > ${qa.controls} / < ${qa.tap}px (aim 44px) |
 | Files | Missing 404 in build QA | Missing 404 in lint, ${qa.advisoryFiles.join(', ')} |
 | Metadata | Title outside 1–70 | Description, OG image tag |

@@ -96,6 +96,8 @@ test('navigation detects a real cut, accepts smooth travel and requires immediat
   assert.equal((await page.evaluate(anchorMotion))[0].problem,'animated with reduced motion');
   await page.addStyleTag({content:'@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}'});
   assert.equal((await page.evaluate(anchorMotion))[0].problem,'');
+  await page.evaluate(()=>document.querySelector('nav a').onclick=event=>event.preventDefault());
+  assert.equal((await page.evaluate(anchorMotion))[0].problem,'Destination missed or covered');
 });
 
 test('motion above the viewport cannot pass, even within a marked scene',async t=>{

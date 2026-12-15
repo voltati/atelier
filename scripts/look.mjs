@@ -13,17 +13,20 @@ import { launch } from './lib/pw.mjs';
 const [url, outDir, ...specs] = process.argv.slice(2);
 if (!url || !outDir || !specs.length) { console.error('usage: look.mjs <url> <outDir> name:WxH:Y[:m] ...'); process.exit(1); }
 mkdirSync(outDir, { recursive: true });
+import {visit} from './lib/safe-action.mjs';
 const b = await launch();
 // Each spec gets its own context, all at once: a fixed 4.6 s of waits per spec adds up when run one by one.
 const lines = await Promise.all(specs.map(async (spec) => {
-  const [name, size, y = '0', m] = spec.split(':');
+  const m=spec.endsWith(':m');
+  const [name,size,...parts]=(m?spec.slice(0,-2):spec).split(':');
+  const y=parts.join(':') || '0';
   const [w, h] = size.split('x').map(Number);
-  const ctx = await b.newContext({ reducedMotion: y === 'full' ? 'reduce' : 'no-preference', viewport: { width: w, height: h }, deviceScaleFactor: m ? 2 : 1, isMobile: !!m, hasTouch: !!m });
+  const ctx = await b.newContext({serviceWorkers:'block', reducedMotion: y === 'full' ? 'reduce' : 'no-preference', viewport: { width: w, height: h }, deviceScaleFactor: m ? 2 : 1, isMobile: !!m, hasTouch: !!m });
   const p = await ctx.newPage();
   const errs = [];
   p.on('pageerror', (e) => errs.push(e.message));
   p.on('console', (c) => c.type() === 'error' && errs.push(c.text()));
-  await p.goto(url, { waitUntil: 'load' });
+  await visit(p,url, { waitUntil: 'load' });
   await p.waitForTimeout(3000); // entrances settle
   if (y === 'full') {
     await overview(p,`${outDir}/${name}.png`);

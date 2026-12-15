@@ -1,11 +1,22 @@
+import {PNG} from 'pngjs';
+import {protect,safeControl} from './safe-action.mjs';
 import { join } from 'node:path';
 import { readFileSync } from 'node:fs';
 import { lostLabel } from './interface-details.mjs';
 
 // Never scroll the result into view for the screenshot. Test what the visitor actually sees.
 export async function exercise(page, dir, input, warnings = [], {preview=false}={}) {
-  const prefix = input === 'mouse' ? '' : input + '-';
-  const root = page.locator(preview?'[data-qa-flow]':'[data-artifact], [data-qa-flow]').first();
+  await protect(page);
+  const roots = page.locator(preview?'[data-qa-flow]':'[data-qa-flow],[data-artifact]')
+    .filter({has:page.locator('button:visible,summary:visible,[role=tab]:visible,[data-qa-action]:visible')});
+  const count = await roots.count();
+  if (!count) throw Error(input+': no visible flow');
+  const results = [];
+  for (let i=0;i<count;i++) results.push(await exerciseOne(page,dir,input,warnings,roots.nth(i),i));
+  return results.length===1 ? results[0] : results;
+}
+async function exerciseOne(page,dir,input,warnings,root,index) {
+  const prefix = (index ? 'flow-'+(index+1)+'-' : '') + (input === 'mouse' ? '' : input + '-');
   const target = root.locator('[data-artifact-target],[data-qa-result]').first();
   const controls = root.locator('button:visible, summary:visible, [role=tab]:visible, [data-qa-action]:visible');
   const selected = '.is-active, [aria-selected=true], [aria-pressed=true]';
@@ -26,18 +37,25 @@ export async function exercise(page, dir, input, warnings = [], {preview=false}=
     const width = Math.floor(Math.min(innerWidth, r.right)) - x;
     const height = Math.floor(Math.min(innerHeight, r.bottom)) - y;
     if (opacity < .1 || width < 16 || height < 12 || width*height < r.width*r.height*.25) return null;
+    if (!el.checkVisibility({opacityProperty:true,visibilityProperty:true})) return null;
+    if (getComputedStyle(el).pointerEvents==='none') return {x,y,width,height};
     for (const i of [.25,.5,.75]) for (const j of [.25,.5,.75])
       if (!el.contains(document.elementFromPoint(x+i*width,y+j*height))) return null;
     return { x,y,width,height };
   });
+  const chosen = await safeControl(action);
+  const restore = await safeControl(back);
   const activate = async ctrl => {
-    if(preview && await ctrl.evaluate(el=>!!el.closest('a[href],form') && !el.matches('button[type="button"]')))
-      throw Error('Preview flow must use a reversible local control outside navigation and submission.');
-
     if (input === 'mobile') await ctrl.tap({timeout:2500});
     else if (input === 'keyboard') {
-      await ctrl.focus({timeout:2500});
-      await page.keyboard.press('Enter');
+      const focused = () => ctrl.evaluate(el => document.activeElement === el);
+      for (let i=0;i<80 && !await focused();i++) {
+        const roving = await ctrl.evaluate(el => el.matches('[role=tab]') &&
+          el.closest('[role=tablist]')?.contains(document.activeElement));
+        await page.keyboard.press(roving ? 'ArrowRight' : 'Tab');
+      }
+      if (!await focused()) throw Error('Control unreachable by keyboard');
+      await page.keyboard.press(await ctrl.evaluate(el=>el.matches('button'))?'Space':'Enter');
     } else await ctrl.click({timeout:2500});
   };
   const frames = {};
@@ -45,35 +63,50 @@ export async function exercise(page, dir, input, warnings = [], {preview=false}=
     await page.screenshot({path:join(dir,prefix+'artifact-'+name+'.png')});
     frames[name] = Date.now();
     if (name==='before' || name==='after' || name==='return') {
-      const label=await action.evaluateAll(lostLabel);
+      const label=await chosen.evaluate(lostLabel);
       if (label) warnings.push(prefix+'artifact-'+name+'.png · “'+label+'” has the same text and background colour. Check the control in this state.');
     }
   };
-  const pixels = clip => page.screenshot({clip, scale:'css', caret:'hide'});
+  const pixels = async clip => PNG.sync.read(await page.screenshot({clip, scale:'css', caret:'hide'}));
+  function matches(a,b) {
+    if (a.width!==b.width || a.height!==b.height) return false;
+    let changed=0;
+    for(let i=0;i<a.data.length;i+=4)
+      if(Math.abs(a.data[i]-b.data[i])+Math.abs(a.data[i+1]-b.data[i+1])+Math.abs(a.data[i+2]-b.data[i+2])>45) changed++;
+    return changed<Math.max(4,a.width*a.height*.0001);
+  }
+  const state=()=>target.evaluate(el=>{
+    if (el.hasAttribute('data-qa-state')) return el.dataset.qaState;
+    const clone=el.cloneNode(true);
+    clone.querySelectorAll('time,[role=timer],[data-qa-ignore]').forEach(n=>n.remove());
+    return JSON.stringify([clone.textContent.trim(),el.value,el.currentSrc,el.ariaExpanded,el.hidden,
+      ...[...clone.querySelectorAll('img,source')].map(n=>n.getAttribute('src'))]);
+  });
   // Focus can itself select an item in the bundled photo stage.
   // Capture the resting result before the first keyboard interaction.
   const region = await action.boundingBox({timeout:500}).catch(()=>null);
   const viewport = page.viewportSize();
   const before = await box();
+  const initialState=await state();
   const original = before && await pixels(before);
   await frame('before');
-  await activate(action);
+  await activate(chosen);
   await frame('start');
   await page.waitForTimeout(110);
   await frame('mid');
   await page.waitForTimeout(450);
   const after = await box();
-  if (!after || (original && original.equals(await pixels(after)))) throw Error(input + ': result hidden, obstructed or unchanged');
-  const settled=await action.boundingBox({timeout:500}).catch(()=>null);
+  if (!after || (original && (initialState===await state() || matches(original,await pixels(after))))) throw Error(input + ': result hidden, obstructed or unchanged');
+  const settled=await chosen.boundingBox().catch(()=>null);
   if(region && settled) {
     const shift=Math.round(Math.hypot(region.x-settled.x,region.y-settled.y));
     if(shift>8) warnings.push(input+' · The action moved '+shift+'px after selection. Try repeating it without moving the pointer.');
   }
   await frame('after');
-  await activate(back);
+  await activate(await safeControl(restore));
   await page.waitForTimeout(560);
   const returned = await box();
-  if (original ? !returned || !original.equals(await pixels(returned)) : returned || await target.isVisible())
+  if (original ? !returned || initialState!==await state() || !matches(original,await pixels(returned)) : returned || await target.isVisible())
     throw Error(input + ': result did not return to initial state');
   await frame('return');
   try {
@@ -117,7 +150,7 @@ async function controlStrip(page,dir,input,prefix,rect,viewport) {
         await image.decode();
       }));
     },{images,viewport,w,h,x,y,input});
-    const file='control-'+input+'.png';
+    const file=prefix.replace(/(keyboard|mobile)-$/,'')+'control-'+input+'.png';
     await proof.screenshot({path:join(dir,file)});
     return file;
   } finally { await proof.close(); }

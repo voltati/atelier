@@ -20,7 +20,11 @@ const execFileAsync = promisify(execFile);
 const selfPath = realpathSync(fileURLToPath(import.meta.url));
 const scriptsDir = dirname(selfPath);
 
+import {styles} from './lib/source.mjs';
+import {safeControl,visit} from './lib/safe-action.mjs';
 const argv = process.argv.slice(2);
+import {validateOptions} from './lib/options.mjs';
+validateOptions(argv,['--dir','--out','--port','--url'],['--fast','--draft','--preview','--skip-look']);
 const arg = (k, d) => { const i = argv.indexOf(k); return i > -1 && argv[i + 1] ? argv[i + 1] : d; };
 const siteDir = resolve(arg('--dir', argv.find((a) => !a.startsWith('--')) || '.'));
 const outDir = resolve(arg('--out', join(siteDir, '.qa', 'qa-latest')));
@@ -31,6 +35,7 @@ const skipLook = argv.includes('--skip-look');
 const isDraft = argv.includes('--draft');
 
 const preview=argv.includes('--preview');
+if (fastOnly && preview) throw Error('--fast --preview would run zero checks');
 if (!preview && !existsSync(join(siteDir, 'index.html'))) {
   console.error(`no index.html in ${siteDir}`);
   process.exit(1);
@@ -96,14 +101,13 @@ if (preview) {
   rec('designLint', lint.ok && lintFails.length === 0 ? 'PASS' : 'FAIL', `${lintFails.length} fail, ${lintWarns.length} warn`);
 
   // 2. oklch gamut + semantic CSS token WCAG contrast
-  const cssDir = join(siteDir, 'css');
-  const cssFiles = existsSync(cssDir) ? readdirSync(cssDir,{recursive:true}).filter((f) => f.endsWith('.css')).sort() : [];
-  const cssPath = cssFiles.includes('site.css') ? join(cssDir, 'site.css') : (cssFiles[0] ? join(cssDir, cssFiles[0]) : '');
+  const cssFiles = styles(siteDir);
+  const cssPath = cssFiles[0];
   if (!cssPath) {
     contrastFails.push('No CSS file found in css/');
     rec('contrastGamut', 'FAIL', 'no CSS file found in css/');
   } else {
-    const col = runJson('node', [join(scriptsDir, 'contrast.mjs'), ...cssFiles.flatMap(f=>['--css',join(cssDir,f)]), '--json']);
+    const col = runJson('node', [join(scriptsDir, 'contrast.mjs'), '--require-root',...cssFiles.flatMap(f=>['--css',f]), '--json']);
     contrastFails.push(...(col.data?.missing || []));
     const outGamut = col.data?.outOfGamut || [];
     const coreFails = col.data?.coreFails || [];
@@ -118,32 +122,39 @@ if (preview) {
 }
 
 // Rendered axe-core + assets + fonts + transfer payload + interactive check
-async function runRenderedAudit(url) {
+async function runRenderedAudit(url,mobile=false) {
   const axe = load('axe-core');
   const b = await launch();
   const auditFails = [];
   const auditWarns = [];
   let transferKB = 0;
+  const traffic={encoded:0,decoded:0,cached:0,thirdParty:0};
   try {
-    const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+    const ctx = await b.newContext({ serviceWorkers:'block', isMobile:mobile, hasTouch:mobile, viewport: mobile ? {width:390,height:844} : { width: 1440, height: 900 }, reducedMotion: 'reduce' });
     const p = await ctx.newPage();
-    const resSizes = new Map();
     const failedReqs = [];
-    p.on('response', async (res) => {
-      const u = res.url();
-      if (new URL(u).origin !== new URL(url).origin) return;
-      if (res.status() >= 400) failedReqs.push(`${res.status()} ${u.replace(url, '/')}`);
-      try {
-        const buf = await res.body();
-        resSizes.set(u, buf.length);
-      } catch { /* ignore */ }
+    const cdp = await ctx.newCDPSession(p);
+    await cdp.send('Network.enable');
+    const origin=new URL(url).origin;
+    const external=new Set(), cached=new Set();
+    cdp.on('Network.responseReceived',({requestId,response})=>{
+      if (/^https?:/.test(response.url) && new URL(response.url).origin!==origin) external.add(requestId);
+      if (response.fromDiskCache || response.fromPrefetchCache) cached.add(requestId);
     });
-    await p.goto(url, { waitUntil: 'networkidle' });
+    cdp.on('Network.requestServedFromCache',({requestId})=>cached.add(requestId));
+    cdp.on('Network.dataReceived',({dataLength})=>{ traffic.decoded+=dataLength; });
+    cdp.on('Network.loadingFinished',({requestId,encodedDataLength})=>{
+      traffic.encoded+=encodedDataLength;
+      if(external.has(requestId)) traffic.thirdParty+=encodedDataLength;
+    });
+    p.on('response', res => {
+      if (res.status() >= 400) failedReqs.push(res.status()+' '+res.url());
+    });
+    await visit(p,url, { waitUntil: 'networkidle' });
     await p.waitForTimeout(300);
-
-    // Total initial payload budget (<= 650 KB)
-    const totalBytes = [...resSizes.values()].reduce((a, c) => a + c, 0);
-    transferKB = Math.round(totalBytes / 1024);
+    await cdp.detach(); // Freeze initial traffic before running axe and widgets.
+    traffic.cached=cached.size;
+    transferKB = Math.round(traffic.encoded / 1024);
     if (failedReqs.length) auditFails.push(`HTTP errors: ${failedReqs.slice(0, 5).join(', ')}`);
     if (transferKB > qa.payload) auditWarns.push(`initial payload ${transferKB} KB exceeds ${qa.payload} KiB target`);
 
@@ -160,7 +171,7 @@ async function runRenderedAudit(url) {
         .map((im) => im.getAttribute('src') || '(no src)');
       const brokenAnchors = [...document.querySelectorAll('a[href^="#"]')]
         .map((a) => a.getAttribute('href'))
-        .filter((h) => h && h.length > 1 && !document.getElementById(h.slice(1)));
+        .filter((h) => h && h.length > 1 && !/^#top$/i.test(h) && !document.getElementById(window.__qaFragment(h)));
       const nonZeroCounters = [...document.querySelectorAll('[data-count], .cart-count, .order-count, [data-selected-count]')]
         .filter((el) => {
           const n = parseInt((el.textContent || '').replace(/[^\d-]/g, ''), 10);
@@ -180,50 +191,62 @@ async function runRenderedAudit(url) {
     if (domCheck.brokenAnchors.length) auditFails.push(`broken internal anchors: ${domCheck.brokenAnchors.slice(0, 5).join(', ')}`);
     if (!preview && domCheck.nonZeroCounters.length) auditFails.push(`selection counter not 0 on load: ${domCheck.nonZeroCounters.join(', ')}`);
 
-    if (!preview) {
-      // Interactive check: tabs switch panels, dialog opens and closes cleanly
-      const tabCount = await p.locator('[role="tab"]').count();
-      if (tabCount >= 2) {
-        const secondTab = p.locator('[role="tab"]').nth(1);
-        await secondTab.click();
-        const sel = await secondTab.getAttribute('aria-selected');
-        if (sel !== 'true') auditFails.push('interactive [role="tab"] click did not set aria-selected="true"');
-        await p.locator('[role="tab"]').first().click();
-      }
-      const dlgOpener = p.locator('[data-open-dialog]').first();
-      if (await dlgOpener.count() > 0) {
-        await dlgOpener.click();
-        await p.waitForTimeout(150);
-        const isOpen = await p.evaluate(() => !!document.querySelector('dialog[open]'));
-        if (!isOpen) {
-          auditFails.push('[data-open-dialog] button did not open a <dialog>');
-        } else {
-          await p.keyboard.press('Escape');
-          await p.waitForTimeout(120);
-          const stillOpen = await p.evaluate(() => !!document.querySelector('dialog[open]'));
-          if (stillOpen) auditWarns.push('<dialog> did not close on Escape');
-        }
-      }
-    }
     // Run axe-core (WCAG 2.1 AA including rendered color-contrast, ARIA, headings, landmarks)
     await p.addScriptTag({ content: axe.source });
+    async function scanAccessibility(state) {
     const axeRes = await p.evaluate(async () => {
       return await window.axe.run(document, {
-        runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] },
+        runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] },
       });
     });
     for (const v of axeRes.violations || []) {
       const sample = v.nodes.slice(0, 2).map((n) => n.target.join(' ')).join('; ');
-      const msg = `axe [${v.impact || 'moderate'}] ${v.id} (${v.nodes.length}): ${v.help} — ${sample}`;
+      const msg = `${state} axe [${v.impact || 'moderate'}] ${v.id} (${v.nodes.length}): ${v.help} — ${sample}`;
       if (v.impact === 'critical' || v.impact === 'serious') auditFails.push(msg);
       else auditWarns.push(msg);
     }
 
+    if (axeRes.incomplete.length) auditWarns.push(state+' axe incomplete: '+axeRes.incomplete.map(item=>item.id).join(', '));
+    }
+    await scanAccessibility('Initial');
+    if (!preview) {
+      for (const list of await p.locator('[role=tablist]:visible').all()) {
+        const current = list.locator('[role=tab][aria-selected=true]');
+        const other = list.locator('[role=tab]:visible:not([aria-selected=true])').first();
+        if (!await other.count()) continue;
+        const original = await safeControl(current);
+        const next = await safeControl(other);
+        for (const tab of [next,original]) {
+          await (await safeControl(tab)).click({timeout:2500});
+          if (!await tab.evaluate((el,previous)=>{
+            const panel=document.getElementById(el.getAttribute('aria-controls'));
+            const prior=document.getElementById(previous.getAttribute('aria-controls'));
+            return prior && prior!==panel && previous.ariaSelected!=='true' &&
+              !prior.checkVisibility({opacityProperty:true,visibilityProperty:true}) &&
+              el.ariaSelected==='true' && panel?.checkVisibility({opacityProperty:true,visibilityProperty:true});
+          },tab===next?original:next)) auditFails.push('Tab did not select its associated panel');
+          else if (tab===next) await scanAccessibility('Selected tab');
+        }
+      }
+      for (const opener of await p.locator('[data-open-dialog]:visible').all()) {
+        const selector=await opener.getAttribute('data-open-dialog');
+        const dialog=p.locator(selector).and(p.locator('dialog'));
+        if (await dialog.count()!==1 || await dialog.isVisible()) {
+          auditFails.push('Missing, ambiguous or already open dialog '+selector);
+          continue;
+        }
+        await (await safeControl(opener)).click({timeout:2500});
+        if (!await dialog.isVisible()) auditFails.push('Dialog did not open '+selector);
+        else await scanAccessibility('Open '+selector);
+        await p.keyboard.press('Escape');
+        if (await dialog.isVisible()) auditFails.push('Dialog did not close '+selector);
+      }
+    }
     await ctx.close();
   } finally {
     await b.close();
   }
-  return { auditFails, auditWarns, transferKB };
+  return { auditFails, auditWarns, transferKB, traffic };
 }
 
 let layoutFails = [];
@@ -251,7 +274,7 @@ if (fastOnly) {
           ({ stdout }) => ({ ok: true, out: stdout }),
           (e) => ({ ok: false, out: `${e.stdout || ''}\n${e.stderr || e.message}` }),
         );
-    const lcP = execFileAsync('node', [join(scriptsDir, 'layout-check.mjs'), baseUrl, '--json'], { encoding: 'utf8', maxBuffer: 16 << 20 }).then(
+    const lcP = execFileAsync('node', [join(scriptsDir, 'layout-check.mjs'), baseUrl, '--json',...(preview?['--preview']:[])], { encoding: 'utf8', maxBuffer: 16 << 20 }).then(
       ({ stdout }) => ({ ok: true, data: JSON.parse(stdout) }),
       (e) => {
         let data = null;
@@ -259,7 +282,12 @@ if (fastOnly) {
         return { ok: false, data, stderr: String(e.stderr || e.message) };
       },
     );
-    const axeP = runRenderedAudit(baseUrl);
+    const axeP = Promise.all([runRenderedAudit(baseUrl),runRenderedAudit(baseUrl,true)]).then(([wide,phone])=>({
+      transferKB:Math.max(wide.transferKB,phone.transferKB),
+      traffic:{desktop:wide.traffic,phone:phone.traffic},
+      auditFails:[...wide.auditFails,...phone.auditFails.map(x=>'Phone '+x)],
+      auditWarns:[...wide.auditWarns,...phone.auditWarns.map(x=>'Phone '+x)]
+    }));
 
     const [lookRes, lc, axeRes] = await Promise.all([lookP, lcP, axeP]);
     if (lookRes.skipped) {
@@ -276,11 +304,11 @@ if (fastOnly) {
 
     auditFails = axeRes.auditFails;
     auditWarns = axeRes.auditWarns;
-    rec('axeAndAssets', auditFails.length === 0 ? 'PASS' : 'FAIL', `${auditFails.length} fail, ${auditWarns.length} warn, initial payload ${axeRes.transferKB} KB`);
+    rec('axeAndAssets', auditFails.length === 0 ? 'PASS' : 'FAIL', `${auditFails.length} fail, ${auditWarns.length} warn, initial payload ${axeRes.transferKB} KiB, bytes and cache counts ${JSON.stringify(axeRes.traffic)}`);
 
     // 4. Throttled mobile LCP (< 2500 ms FAIL gate; warns > 2000 ms)
     let lcpOut = '';
-    try { lcpOut = execFileSync('node', [join(scriptsDir, 'lcp.mjs'), baseUrl, '--runs', '3'], { encoding: 'utf8' }).trim(); }
+    try { lcpOut = execFileSync('node', [join(scriptsDir, 'lcp.mjs'), baseUrl, '--runs', isDraft?'1':'3'], { encoding: 'utf8' }).trim(); }
     catch (e) { lcpOut = String(e.stderr || e.message).trim(); }
     const m = lcpOut.match(/LCP\s+(\d+)\s*ms/);
     const lcpMs = m ? Number(m[1]) : 9999;

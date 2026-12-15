@@ -12,7 +12,7 @@ they are rarely the brand. Whole photos report their backdrop (a yellow wall, th
 to the mark itself (the sign, the livery stripe, the cup) with --crop. Needs Pillow (python3 -m pip install --user pillow if missing).
 """
 import argparse, json, math, os, sys
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 def lin(c):
     c /= 255
@@ -64,17 +64,29 @@ def main():
     for c in a.crop:
         f, box = c.split('=')
         vals = list(map(float, box.split(',')))
-        crops.setdefault(os.path.basename(f), []).append(tuple(vals))
+        matches = [p for p in a.photos if os.path.realpath(p)==os.path.realpath(f)]
+        if not matches and f == os.path.basename(f):
+            matches = [p for p in a.photos if os.path.basename(p)==f]
+        if len(matches)!=1 or len(vals)!=4 or not all(map(math.isfinite, vals)):
+            ap.error('Invalid or ambiguous crop '+c)
+        crops.setdefault(matches[0], []).append(tuple(vals))
     os.makedirs(a.out, exist_ok=True)
     rows, merged = [], []
     jobs = []
     for p in a.photos:
-        base = os.path.basename(p)
+        base = p
         boxes = crops.get(base) or [None]
         for k, box in enumerate(boxes):
             jobs.append((p, box, base if len(boxes) == 1 else f'{base}#{k + 1}'))
+    previous = None
+    evidence = {}
     for p, box, name in jobs:
-        img = Image.open(p)
+        if p != previous:
+            with Image.open(p) as source:
+                original = ImageOps.exif_transpose(source)
+            previous = p
+        img = original
+        evidence[name] = {'source': p, 'crop': box}
         if box:
             x, y, w, h = box
             # Support both normalized 0..1 floats and pixel coordinates
@@ -83,45 +95,52 @@ def main():
                 x, y, w, h = int(x * iw), int(y * ih), int(w * iw), int(h * ih)
             else:
                 x, y, w, h = int(x), int(y), int(w), int(h)
+            if min(x,y)<0 or min(w,h)<1 or x+w>img.width or y+h>img.height:
+                ap.error('Crop outside oriented photo '+p)
+            evidence[name]['pixels'] = [x,y,w,h]
             img = img.crop((x, y, x + w, y + h))
         chroma, rest = colours(img, a.per)
-        rows.append((img, name, chroma, rest))
+        thumb = img.convert('RGB')
+        thumb.thumbnail((260,240))
+        rows.append((thumb, name, chroma, rest))
         for c in chroma:
             hit = next((m for m in merged if abs(m['L'] - c['L']) < 0.06 and abs(m['C'] - c['C']) < 0.05 and min(abs(m['H'] - c['H']), 360 - abs(m['H'] - c['H'])) < 14), None)
             if hit:
-                if name not in hit['from']: hit['from'].append(name)
+                if p not in hit['from']: hit['from'].append(p)
                 hit['score'] += c['C'] * math.sqrt(c['share'])
-            else: merged.append({**c, 'from': [name], 'score': c['C'] * math.sqrt(c['share'])})
+            else: merged.append({**c, 'from': [p], 'score': c['C'] * math.sqrt(c['share'])})
     merged.sort(key=lambda m: (-len(m['from']), -m['score']))
     # Board
     W, rowH, sw = 1200, 200, 120
-    H = 60 + rowH * len(rows) + 60 + 150
-    board = Image.new('RGB', (W, H), (238, 238, 238))
-    d = ImageDraw.Draw(board)
-    try: font = ImageFont.truetype('DejaVuSans.ttf', 14)
-    except OSError: font = ImageFont.load_default()
-    d.text((20, 20), 'Colours found in the shop\'s photos (brand candidates; greys, skin and sky set apart)', fill=(30, 30, 30), font=font)
-    y = 60
-    for img, name, chroma, rest in rows:
-        t = img.convert('RGB'); t.thumbnail((260, rowH - 30)); board.paste(t, (20, y))
-        d.text((20, y + t.height + 4), name[:34], fill=(60, 60, 60), font=font)
-        x = 300
-        for c in chroma + rest:
-            d.rectangle([x, y, x + sw - 10, y + 120], fill=c['rgb'])
-            d.text((x, y + 126), c['hex'], fill=(30, 30, 30), font=font)
-            d.text((x, y + 144), '%d%% %s' % (round(c['share'] * 100), '' if c['kind'] == 'colour' else c['kind']), fill=(90, 90, 90), font=font)
-            x += sw
-            if x > W - sw: break
-        y += rowH
-    d.text((20, y + 20), 'Merged: most photos first (a colour seen on the sign AND the van is the brand)', fill=(30, 30, 30), font=font)
-    x = 20
-    for m in merged[:8]:
-        d.rectangle([x, y + 50, x + 130, y + 140], fill=m['rgb'])
-        d.text((x, y + 146), '%s x%d' % (m['hex'], len(m['from'])), fill=(30, 30, 30), font=font)
-        x += 145
-    board.save(os.path.join(a.out, 'palette.png'))
+    for offset in range(0, len(rows), 24):
+        batch = rows[offset:offset+24]
+        H = 60 + rowH * len(batch) + 60 + 150
+        board = Image.new('RGB', (W, H), (238, 238, 238))
+        d = ImageDraw.Draw(board)
+        try: font = ImageFont.truetype('DejaVuSans.ttf', 14)
+        except OSError: font = ImageFont.load_default()
+        d.text((20, 20), 'Colours found in the shop\'s photos (brand candidates; greys, skin and sky set apart)', fill=(30, 30, 30), font=font)
+        y = 60
+        for img, name, chroma, rest in batch:
+            t = img.convert('RGB'); t.thumbnail((260, rowH - 30)); board.paste(t, (20, y))
+            d.text((20, y + t.height + 4), name[:34], fill=(60, 60, 60), font=font)
+            x = 300
+            for c in chroma + rest:
+                d.rectangle([x, y, x + sw - 10, y + 120], fill=c['rgb'])
+                d.text((x, y + 126), c['hex'], fill=(30, 30, 30), font=font)
+                d.text((x, y + 144), '%d%% %s' % (round(c['share'] * 100), '' if c['kind'] == 'colour' else c['kind']), fill=(90, 90, 90), font=font)
+                x += sw
+                if x > W - sw: break
+            y += rowH
+        d.text((20, y + 20), 'Merged: most photos first (a colour seen on the sign AND the van is the brand)', fill=(30, 30, 30), font=font)
+        x = 20
+        for m in merged[:8]:
+            d.rectangle([x, y + 50, x + 130, y + 140], fill=m['rgb'])
+            d.text((x, y + 146), '%s x%d' % (m['hex'], len(m['from'])), fill=(30, 30, 30), font=font)
+            x += 145
+        board.save(os.path.join(a.out, 'palette.png' if not offset else f'palette-{offset//24+1}.png'))
     clean = lambda c: {k: c[k] for k in ('hex', 'oklch', 'share', 'kind')}
-    json.dump({'photos': [{'file': n, 'colours': [clean(c) for c in ch], 'other': [clean(c) for c in r]} for _, n, ch, r in rows],
+    json.dump({'photos': [{'file': n, **evidence[n], 'colours': [clean(c) for c in ch], 'other': [clean(c) for c in r]} for _, n, ch, r in rows],
                'merged': [{'hex': m['hex'], 'oklch': m['oklch'], 'from': m['from']} for m in merged]},
               open(os.path.join(a.out, 'palette.json'), 'w'), indent=2)
     print('palette: %d photos -> %s' % (len(rows), os.path.join(a.out, 'palette.png')))

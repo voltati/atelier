@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import {createHash,randomUUID} from 'node:crypto';
 // Capture real visual & computed-CSS design material from live top-tier reference websites.
 // Usage: node scripts/inspect-ref.mjs --out SITE/_work/refs https://example.org
 // Never bypasses CAPTCHAs or anti-bot walls: if a site serves a challenge/403, reports BLOCKED cleanly.
@@ -27,63 +28,32 @@ const slugify = (u) => u.replace(/^https?:\/\//i, '').replace(/[^a-z0-9]+/gi, '-
 
 const browser = await launch({ headless: true });
 const summary = [];
+const runId=randomUUID();
 
 try {
   for (const url of urls) {
-    const slug = slugify(url);
-    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+    const slug = slugify(url)+'-'+createHash('sha256').update(url).digest('hex').slice(0,12)+'-'+randomUUID();
+    const ctx = await browser.newContext({serviceWorkers:'block', viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
     const page = await ctx.newPage();
     try {
       const resp = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 22000 });
       const status = resp ? resp.status() : 0;
       await page.waitForTimeout(4500);
-      await page.evaluate(() => document.fonts?.ready).catch(() => {});
+      await page.evaluate(() => Promise.race([document.fonts.ready,new Promise(resolve=>setTimeout(resolve,5000))]));
 
       const gateText = await page.evaluate(() => (document.title + ' ' + (document.body?.innerText || '').slice(0, 600)).toLowerCase());
-      const isBlocked = status === 403 || status === 429 || status === 503 ||
+      const isBlocked = status < 200 || status >= 400 ||
         /just a moment|verify you are human|attention required|enable javascript and cookies|access denied|captcha/i.test(gateText);
 
       if (isBlocked) {
         console.log(`[SKIP/BLOCKED] ${url} (HTTP ${status}) — pick another open reference URL.`);
-        summary.push({ url, status, blocked: true });
+        summary.push({ url, finalUrl:page.url(), status, blocked: true });
         await ctx.close();
         continue;
       }
 
-      // Dismiss standard cookie/newsletter banners cleanly (never touches CAPTCHAs or login walls)
-      const dismissSelectors = [
-        '#CybotCookiebotDialogBodyButtonDecline',
-        '#CybotCookiebotDialogBodyLevelButtonLevelOptinAllowAll',
-        'button:has-text("Decline all")',
-        'button:has-text("Only necessary")',
-        'button:has-text("Deny")',
-        'button:has-text("Reject")',
-        'button:has-text("Accept all")',
-        'button:has-text("Accept")',
-        'button[aria-label="Close"]',
-      ];
-      for (const sel of dismissSelectors) {
-        const btn = page.locator(sel).first();
-        if (await btn.isVisible({ timeout: 200 }).catch(() => false)) {
-          await btn.click({ timeout: 1000 }).catch(() => {});
-          await page.waitForTimeout(400);
-          break;
-        }
-      }
-
-      // If a simple non-CAPTCHA "Enter" intro button or 0-100% preloader is present, wait up to 3s for it to clear
-      const enterBtn = page.locator('button:has-text("Enter"), a:has-text("Enter site")').first();
-      if (await enterBtn.isVisible({ timeout: 200 }).catch(() => false)) {
-        await enterBtn.click({ timeout: 1000 }).catch(() => {});
-        await page.waitForTimeout(1200);
-      } else {
-        const hasLoader = await page.evaluate(() => {
-          const txt = (document.body?.innerText || '').trim();
-          return txt.length < 30 && /\d{1,3}%?/.test(txt);
-        });
-        if (hasLoader) await page.waitForTimeout(3000);
-      }
-
+      // Reference inspection is passive. Preserve overlays in the evidence.
+      const obstructed = await page.locator('dialog[open], [aria-modal=true]:visible').count() > 0;
       const heroPath = join(absOut, `${slug}-hero.png`);
       await page.screenshot({ path: heroPath, type: 'png' });
 
@@ -178,7 +148,7 @@ try {
       summary.push({
         url,
         status,
-        slug,
+        slug, obstructed, finalUrl:page.url(),
         heroPath,
         midPath,
         deepPath,
@@ -200,6 +170,7 @@ try {
   await browser.close();
 }
 
+writeFileSync(join(absOut, 'index-'+runId+'.json'), JSON.stringify(summary, null, 2));
 writeFileSync(join(absOut, 'index.json'), JSON.stringify(summary, null, 2));
 const okCount = summary.filter((s) => s.heroPath).length;
 console.log(`\nCaptured ${okCount}/${urls.length} references in ${absOut}`);

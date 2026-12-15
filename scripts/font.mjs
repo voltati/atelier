@@ -36,7 +36,7 @@ if (provider === 'fontshare') {
   cssUrl = `https://fonts.googleapis.com/css2?family=${encodeURIComponent(family).replace(/%20/g, '+')}:${axis}&display=swap`;
 } else { console.error('provider must be fontshare or google'); process.exit(1); }
 
-const res = await fetch(cssUrl, { headers: { 'user-agent': UA } });
+const res = await fetch(cssUrl, { signal:AbortSignal.timeout(15000), headers: { 'user-agent': UA } });
 if (!res.ok) { console.error(`font CSS request failed ${res.status}: ${cssUrl}`); process.exit(1); }
 const css = await res.text();
 const blocks = css.match(/@font-face\s*{[^}]+}/g) || [];
@@ -47,7 +47,7 @@ if (!/^[\p{L}\p{M}\p{N} _-]+$/u.test(name)) throw Error('Use --as with a plain l
 const out = [];
 const preloads = [];
 const local = [];
-const seen = new Set();
+const downloads = new Map(), descriptors=[];
 const VARS = new Map(); // sha1 -> { file, idx, weights } for variable fonts served as one file
 const wanted = new Set(weights.split(','));
 for (const b of keep) {
@@ -60,30 +60,40 @@ for (const b of keep) {
   const subset = range && /U\+0100/.test(range) && !/U\+0000/.test(range) ? '-ext' : '';
   if (subset && !flags.has('--ext')) continue;
   if (provider === 'fontshare' && !wanted.has(String(+weight - (style === 'italic' ? 1 : 0))) && !wanted.has(weight)) continue;
-  const key = `${weight}|${style}|${subset}`;
-  if (seen.has(key)) continue;
-  seen.add(key);
-  const file = `${name.toLowerCase().replace(/\s+/g, '-')}-${weight.replace(/\s+/g, '_')}-${style}${subset}.woff2`;
-  const buf = Buffer.from(await (await fetch(src.startsWith('//') ? `https:${src}` : src, { headers: { 'user-agent': UA } })).arrayBuffer());
-  if (buf.subarray(0,4).toString() !== 'wOF2') throw Error('Invalid WOFF2 for '+file);
-  const hash = (await import('node:crypto')).createHash('sha1').update(buf).digest('hex');
-  if (SAVED.has(hash)) { // a variable font serves every weight from one file: ONE @font-face with a weight range
-    const e = VARS.get(hash);
-    e.weights.push(Number(weight));
-    if (!e.renamed) { // the file was saved under its first weight's name ("-400-"): call it what it is
-      const vfile = e.file.replace(/-\d+-(normal|italic)/, '-var-$1');
-      fs.renameSync(path.join(dir, e.file), path.join(dir, vfile));
-      for (const k of ['out', 'local', 'preloads']) { const arr = { out, local, preloads }[k]; arr.forEach((v, j) => { arr[j] = v.split(e.file).join(vfile); }); }
-      SAVED.set(hash, vfile); e.file = vfile; e.renamed = true;
-    }
-    const lo = Math.min(...e.weights); const hi = Math.max(...e.weights);
-    out[e.idx] = out[e.idx].replace(/font-weight: [^;]+;/, `font-weight: ${lo} ${hi};`);
-    console.error(`${file}: same bytes as ${e.file} (variable font): one @font-face, font-weight ${lo} ${hi}`);
+  const url=new URL(src,cssUrl).href;
+  descriptors.push({url,weight,style,range,stretch,subset});
+}
+const pending=[...new Set(descriptors.map(face=>face.url))];
+async function download() {
+  while (pending.length) {
+    const url=pending.shift();
+    const response=await fetch(url,{headers:{'user-agent':UA},signal:AbortSignal.timeout(15000)});
+    if (!response.ok) throw Error('Font request failed '+response.status);
+    const bytes=Buffer.from(await response.arrayBuffer());
+    if (bytes.subarray(0,4).toString()!=='wOF2') throw Error('Invalid WOFF2 for '+url);
+    downloads.set(url,bytes);
+  }
+}
+await Promise.all(Array.from({length:3},download));
+for (const {url,weight,style,range,stretch,subset} of descriptors) {
+  const buf=downloads.get(url);
+  const hash=(await import('node:crypto')).createHash('sha256').update(buf).digest('hex');
+  const face=JSON.stringify([hash,style,range,stretch]);
+  const faceWeights=weight.split(/\s+/).map(Number);
+  if (!faceWeights.every(Number.isFinite)) throw Error('Invalid font weight '+weight);
+  const existing=VARS.get(face);
+  if (existing) {
+    existing.weights.push(...faceWeights);
+    const lo=Math.min(...existing.weights),hi=Math.max(...existing.weights);
+    const descriptor=lo===hi?String(lo):lo+' '+hi;
+    out[existing.idx]=out[existing.idx].replace(/font-weight: [^;]+;/,'font-weight: '+descriptor+';');
+    local[existing.idx]=local[existing.idx].replace(/weight: '[^']+'/, "weight: '"+descriptor+"'");
     continue;
   }
-  SAVED.set(hash, file);
-  VARS.set(hash, { file, idx: out.length, weights: [Number(weight)], renamed: false });
-  fs.writeFileSync(path.join(dir, file), buf);
+  const file=SAVED.get(hash) || name.toLowerCase().replace(/\s+/g,'-')+'-'+hash.slice(0,12)+'.woff2';
+  if (!SAVED.has(hash)) fs.writeFileSync(path.join(dir,file),buf);
+  SAVED.set(hash,file);
+  VARS.set(face,{idx:out.length,weights:faceWeights});
   out.push(`@font-face {\n  font-family: '${name}';\n  src: url('${URL_BASE}${file}') format('woff2');\n  font-weight: ${weight};\n  font-style: ${style};${stretch ? `\n  font-stretch: ${stretch};` : ''}\n  font-display: swap;${range ? `\n  unicode-range: ${range};` : ''}\n}`);
   const rel = path.relative(path.resolve('src/app'), path.join(dir, file)).split(path.sep).join('/');
   local.push(`    { path: '${rel.startsWith('.') ? rel : `./${rel}`}', weight: '${weight}', style: '${style}' },`);

@@ -9,6 +9,7 @@ export async function assertViewport(page, [width,height], label) {
 
 export function finishEvidence(runDir, latest, manifest) {
   const dir = join(runDir,'evidence');
+  manifest.retention = 'atelier-qa-v1';
   for (const file of manifest.files) {
     if (!statSync(join(dir,file)).size) throw Error('Empty '+file);
   }

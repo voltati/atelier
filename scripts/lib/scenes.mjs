@@ -14,22 +14,26 @@ function geometry(el) {
   return {
     from:clamp(top - (pinned ? 0 : innerHeight * .85)),
     to:clamp(top + box.height - innerHeight * (pinned ? 1 : .15)),
-    pinned, height:Math.round(box.height), canvas:!!el.querySelector('canvas,video'),
+    pinned, height:Math.round(box.height), canvas:[...el.querySelectorAll('canvas[data-qa-renderer],video[data-qa-renderer]')].some(n=>n.checkVisibility({opacityProperty:true,visibilityProperty:true})),
     pan:el.hasAttribute('data-sc-pan') && !matchMedia('(hover:hover) and (pointer:fine)').matches
   };
 }
 
 // A scroll offset, a moving header elsewhere and an unused progress variable
 // must not count. Keep checking while the browser is moving, including reverse.
-async function probe(root, {y,duration=0}={}) {
+async function probe(root, {y,duration=0,reset=false,diagnostic=false}={}) {
+  const cache=window.__atelierSceneSamples ??= new WeakMap();
+  if (reset) cache.delete(root);
   const relevant=[root,...root.querySelectorAll('*')].filter(el=>!el.closest('[data-fixed-chrome]'));
+  if (relevant.length>2500) throw Error('Scene exceeds 2500 elements. Narrow the marked track.');
   function signature() {
     // Hash only rendered properties. Document position and an unused --p
     // change on every scroll even on completely static pages.
     let hash, total=2166136261;
     const nodes=[];
     function add(s) {
-      const row=[s.transform,s.translate,s.scale,s.rotate,s.opacity,s.clipPath,s.backgroundColor,
+      const transform=s.transform==='none' || s.transform==='matrix(1, 0, 0, 1, 0, 0)'?'none':s.transform;
+      const row=[transform,s.translate,s.scale,s.rotate,s.opacity,s.clipPath,s.backgroundColor,
         s.backgroundPosition,s.backgroundSize,s.color,s.filter,s.maskImage,s.objectPosition,s.visibility,s.display,
         s.strokeDashoffset,s.fill,s.d,s.offsetDistance,s.fontVariationSettings,s.width,s.height,
         s.left,s.top,s.content].join('|');
@@ -49,10 +53,30 @@ async function probe(root, {y,duration=0}={}) {
       const text=el.currentSrc || (el.childElementCount?'':el.textContent?.slice(0,120));
       if(text) for(let i=0;i<text.length;i++) hash=Math.imul(hash^text.charCodeAt(i),16777619);
       total=Math.imul(total^hash,16777619);
-      const visible=rect.bottom>0 && rect.top<innerHeight && rect.right>0 && rect.left<innerWidth;
+      let visible=el.checkVisibility({opacityProperty:true,visibilityProperty:true});
+      let left=Math.max(0,rect.left),right=Math.min(innerWidth,rect.right);
+      let top=Math.max(0,rect.top),bottom=Math.min(innerHeight,rect.bottom);
+      for(let parent=el.parentElement;visible && parent;parent=parent.parentElement) {
+        const css=getComputedStyle(parent);
+        if (css.overflowX==='visible' && css.overflowY==='visible') continue;
+        const bounds=parent.getBoundingClientRect();
+        if(css.overflowX!=='visible'){left=Math.max(left,bounds.left);right=Math.min(right,bounds.right);}
+        if(css.overflowY!=='visible'){top=Math.max(top,bounds.top);bottom=Math.min(bottom,bounds.bottom);}
+      }
+      visible=visible && right>left && bottom>top;
       nodes.push([hash,visible,rect.bottom<=0 && !el.currentSrc && text ? text.trim().slice(0,42) : '']);
     }
-    return {total,nodes,y:Math.round(scrollY)};
+    const previous=cache.get(root);
+    cache.set(root,nodes);
+    const late=[];
+    let visible=0;
+    if(previous) nodes.forEach((node,j)=>{
+      const old=previous[j];
+      if(!node || !old || node[0]===old[0]) return;
+      if(node[1] || old[1]) visible++;
+      if(node[2]) late.push(node[2]);
+    });
+    return {total,visible,late,y:Math.round(scrollY),...(diagnostic?{nodes}:{})};
   }
   if(y===undefined) return signature();
   const start=scrollY, t=performance.now(), states=[];
@@ -75,15 +99,10 @@ function changes(states) {
   let visible=0;
   const late=new Set(), positions=new Set();
   for(let i=1;i<states.length;i++){
-    const prev=states[i-1].nodes;
-    states[i].nodes.forEach((node,j)=>{
-      if(!node || !prev[j] || node[0]===prev[j][0])return;
-      if(node[1] || prev[j][1]){
-        visible++;
-        positions.add(states[i].y);
-      }
-      if(node[2])late.add(node[2]);
-    });
+    const sample=states[i];
+    visible+=sample.visible;
+    if(sample.visible) positions.add(sample.y);
+    for(const text of sample.late) late.add(text);
   }
   return {distinct:new Set(states.map(s=>s.total)).size,visible,late:[...late],positions:[...positions]};
 }
@@ -93,7 +112,7 @@ export async function shortPhoneTiming(page) {
   for(const scene of await page.locator('[data-qa-scene]:visible').all()){
     const {from,to}=await scene.evaluate(geometry);
     await travel(page,from);
-    const states=await scene.evaluate(probe,{y:to,duration:900});
+    const states=await scene.evaluate(probe,{y:to,duration:900,reset:true});
     const {late,distinct,visible}=changes(states);
     if(late.length)issues.push('Short phone · text keeps changing above the viewport: '+late.join(', '));
     else if(distinct>1 && !visible)issues.push('Short phone · all scene changes occur outside the viewport.');
@@ -225,8 +244,12 @@ export async function captureScenes(page, dir, prefix, { reduced=false, required
     await travel(page,from);
     await page.waitForTimeout(180);
     if(!reduced)await settle(target);
-    const first=await target.evaluate(probe);
+    const first=await target.evaluate(probe,{reset:true});
     const states=[first];
+    if (!reduced) {
+      await page.waitForTimeout(120);
+      track.stationary=first.total===(await target.evaluate(probe)).total;
+    }
     const blocked=new Map();
     const shot=async n=>{
       const file=key+'-'+labels[n]+'.png';
@@ -244,9 +267,16 @@ export async function captureScenes(page, dir, prefix, { reduced=false, required
     } else {
       const preview=key+'.html';
       track.samples=await record(page,join(dir,preview),async()=>{
+        const checkpoints=new Map();
         await shot(0);
         for(let n=1;n<=12;n++){
           states.push(...await target.evaluate(probe,{y:Math.round(from+(to-from)*n/12),duration:100}));
+          if(required && (n===4 || n===8)) {
+            await settle(target);
+            const sample=await target.evaluate(probe);
+            states.push(sample);
+            checkpoints.set(n,sample);
+          }
           if(n===12) {
             await page.waitForTimeout(260);
             states.push(await target.evaluate(probe));
@@ -264,10 +294,16 @@ export async function captureScenes(page, dir, prefix, { reduced=false, required
         track.visibleForward=forward.visible;
         if(forward.late.length)notes.push(key+' · Text changes above the viewport: '+forward.late.join(', '));
         const back=[states.at(-1)];
-        for(const f of [.68,.34,0]){
+        track.mismatches=[];
+        for(const n of [8,4,0]){
+          const f=n/12;
           back.push(...await target.evaluate(probe,{y:Math.round(from+(to-from)*f),duration:220}));
           if(!f){await page.waitForTimeout(300);await settle(target);}
-          back.push(await target.evaluate(probe));
+          else if(required) await settle(target);
+          const sample=await target.evaluate(probe);
+          back.push(sample);
+          const prior=checkpoints.get(n);
+          if(prior && prior.total!==sample.total) track.mismatches.push(sample.y);
         }
         const reverse=changes(back);
         track.reverse=reverse.distinct;
@@ -288,13 +324,16 @@ export async function captureScenes(page, dir, prefix, { reduced=false, required
         for(const label of await target.evaluate(blockedActions))if(!blocked.has(label))blocked.set(label,track.active.y);
         await travel(page,from);
       }
-      const unverified=range.canvas || range.pan;
+      const unverified=!required && (range.canvas || range.pan);
+      if (required && track.mismatches.length)
+        issues.push(key+' · Forward and reverse states differ at scroll offsets '+track.mismatches.join(', '));
+      if (required && !track.stationary) issues.push(key+' · Motion continues at rest. Scroll coupling unverified.');
       if(to<=from || track.forward<2 || track.reverse<2){
         (unverified ? notes : issues).push(key+' · '+(unverified?'Check canvas, media or native touch alternative manually.':
           'No scene-local rendered change in both directions. Check the travel range and reversal.'));
       } else if(!track.visibleForward || !track.visibleReverse){
         (unverified ? notes : issues).push(key+' · Motion outside the viewport cannot count as a visible scroll sequence.');
-      } else if(!track.restored) notes.push(key+' · Entry differed after reversal. Check for stale state or unfinished settling.');
+      } else if(!track.restored) (required ? issues : notes).push(key+' · Entry differed after reversal. Check for stale state or unfinished settling.');
     }
     if(blocked.size){
       track.blocked=Object.fromEntries(blocked);

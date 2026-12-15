@@ -25,6 +25,7 @@
 // Reuses one context per viewport and runs viewports concurrently (~4x faster than sequential contexts).
 import { launch } from './lib/pw.mjs';
 
+import {visit} from './lib/safe-action.mjs';
 const argv = process.argv.slice(2);
 const url = argv.find((a) => !a.startsWith('--'));
 const asJson = argv.includes('--json');
@@ -36,23 +37,36 @@ const add = (list, check, size, msg) => list.push({ check, size, msg });
 
 const b = await launch();
 
+const copyByViewport=new Map();
+function coreCopy() {
+  const visible=el=>el.checkVisibility({opacityProperty:true,visibilityProperty:true}) && el.getClientRects().length;
+  return [...document.querySelectorAll('main h1, main h2, main article p, main [data-hero-detail]')]
+    .filter(el=>visible(el) && !el.closest('[hidden],dialog,details:not([open]),[role=tabpanel],[aria-hidden=true]'))
+    .map(el=>el.innerText.trim().replace(/\s+/g,' ')).filter(Boolean);
+}
 async function open(w, h, { phone = false, js = true, reduced = true, settleScroll = true } = {}) {
-  const ctx = await b.newContext({
+  const ctx = await b.newContext({serviceWorkers:'block',
     viewport: { width: w, height: h }, deviceScaleFactor: phone ? 2 : 1, isMobile: phone, hasTouch: phone,
     javaScriptEnabled: js, reducedMotion: reduced ? 'reduce' : 'no-preference',
   });
   const p = await ctx.newPage();
-  await p.goto(url, { waitUntil: 'load' });
+  await visit(p,url, { waitUntil: 'load' });
   await p.waitForTimeout(js ? 450 : 150);
   if (js && settleScroll) {
-    await p.evaluate(async () => {
-      for (let y = 0; y < document.documentElement.scrollHeight; y += innerHeight * 0.9) {
+    const truncated = await p.evaluate(async () => {
+      const end = document.documentElement.scrollHeight, start=performance.now();
+      let y=0;
+      for (; y < end && y < innerHeight*80 && performance.now()-start < 8000; y += innerHeight * 0.9) {
         window.scrollTo(0, y); await new Promise((r) => setTimeout(r, 60));
       }
       window.scrollTo(0, 0);
+      return y < end || document.documentElement.scrollHeight > end+innerHeight;
     });
+    if (truncated) add(warns,'scroll',w+'x'+h,'Scroll coverage truncated');
     await p.waitForTimeout(250);
   }
+  if (!argv.includes('--preview') && settleScroll && (w===1440 || w===390))
+    copyByViewport.set(w,await p.evaluate(coreCopy));
   return { ctx, p };
 }
 
@@ -75,6 +89,14 @@ const HELPERS = `
     }
     const r = el.getBoundingClientRect();
     return r.width > 1 && r.height > 1;
+  };
+  const tapBox = el => {
+        if (!shown(el) || el.closest('.skip, [class*=skip]')) return null;
+        const cs = getComputedStyle(el);
+        if (cs.display === 'inline' && el.parentElement && el.parentElement.textContent.trim().length > el.textContent.trim().length + 12) return null;
+        const r = el.getBoundingClientRect();
+        const pse = ['::before', '::after'].some((pp) => { const ps = getComputedStyle(el, pp); return ps.content !== 'none' && ps.position === 'absolute' && /-/.test(ps.top + ps.left + ps.inset); });
+        return {r,pse};
   };
   const contentRects = (root) => {
     const out = [];
@@ -453,9 +475,8 @@ async function runDesktop1440() {
         }
       }
       const jurySmall = [...document.querySelectorAll('a, button, [role="button"]')].filter((e) => {
-        if (e.closest('.skip, [class*=skip]')) return false;
-        const r = e.getBoundingClientRect();
-        return r.width > 0 && (r.width < 24 || r.height < 24);
+        const box=tapBox(e);
+        return box && !box.pse && (box.r.width < 24 || box.r.height < 24);
       }).slice(0, 6).map((e) => where(e) + ' ' + Math.round(e.getBoundingClientRect().width) + 'x' + Math.round(e.getBoundingClientRect().height));
       // Sticky-under-header clip check: scroll to the middle of each sticky panel's container and ensure it clears any fixed/sticky header
       const stickyClips = [];
@@ -559,11 +580,9 @@ async function runPhone390() {
       const fold = evalFold();
       const small = [], short = [];
       for (const el of document.querySelectorAll('a[href], button, input:not([type=hidden]), select, textarea, summary, [role=button]')) {
-        if (!shown(el) || el.closest('.skip, [class*=skip]')) continue;
-        const cs = getComputedStyle(el);
-        if (cs.display === 'inline' && el.parentElement && el.parentElement.textContent.trim().length > el.textContent.trim().length + 12) continue;
-        const r = el.getBoundingClientRect();
-        const pse = ['::before', '::after'].some((pp) => { const ps = getComputedStyle(el, pp); return ps.content !== 'none' && ps.position === 'absolute' && /-/.test(ps.top + ps.left + ps.inset); });
+        const target=tapBox(el);
+        if (!target) continue;
+        const {r,pse}=target;
         if ((r.width < 24 || r.height < 24) && !pse) small.push(where(el) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height));
         const primary = el.matches('button, [class*=btn], [class*=cta], .mbar a, nav a, summary');
         if (primary && r.height < 44 && !pse) short.push(where(el) + ' ' + Math.round(r.height) + 'px tall');
@@ -602,13 +621,6 @@ async function runPhone390() {
           }
         }
       }
-      // Check every a/button with width > 0 (off-canvas drawer links included,
-      // visibility ignored). Mirror it so smallTargets is [] before the jury ever runs.
-      const jurySmall = [...document.querySelectorAll('a, button, [role="button"]')].filter((e) => {
-        if (e.closest('.skip, [class*=skip]')) return false;
-        const r = e.getBoundingClientRect();
-        return r.width > 0 && (r.width < 24 || r.height < 24);
-      }).map((e) => where(e) + ' ' + Math.round(e.getBoundingClientRect().width) + 'x' + Math.round(e.getBoundingClientRect().height));
       // Phone photo offset: a lone photo at 55-92% of the column, hugging one side with a dead gap on the other
       const imgOffset = [];
       for (const im of document.querySelectorAll('main img')) {
@@ -621,7 +633,7 @@ async function runPhone390() {
           if (sib.length <= 1) imgOffset.push(where(im) + ' ' + Math.round(r.width) + 'px wide, gaps ' + Math.round(l) + '/' + Math.round(rr) + 'px');
         }
       }
-      return { collide, fold, small: [...new Set(small)], short: [...new Set(short)], jurySmall: [...new Set(jurySmall)], imgOffset: imgOffset.slice(0, 4), bar: pinned.length > 0 || (!!document.querySelector('.mbar') && [...document.querySelectorAll('[data-hide-bar]')].some((el) => { const r = el.getBoundingClientRect(); return r.top < innerHeight && r.bottom > 0; })), onPage: !!document.querySelector('.mbar'), wordmarkGlued, orphanBtns };
+      return { collide, fold, small: [...new Set(small)], short: [...new Set(short)], imgOffset: imgOffset.slice(0, 4), bar: pinned.length > 0 || (!!document.querySelector('.mbar') && [...document.querySelectorAll('[data-hide-bar]')].some((el) => { const r = el.getBoundingClientRect(); return r.top < innerHeight && r.bottom > 0; })), onPage: !!document.querySelector('.mbar'), wordmarkGlued, orphanBtns };
     })()`);
     res.collide.forEach((m) => add(fails, 'collide', '390x844', m));
     if (res.wordmarkGlued) add(warns, 'wordmark-gap', '390x844', `multi-span wordmark collapsed without space: "${res.wordmarkGlued}"`);
@@ -629,7 +641,6 @@ async function runPhone390() {
     res.small.slice(0, 8).forEach((m) => add(fails, 'tap-size', '390 phone', `under 24x24: ${m}`));
     if (res.small.length > 8) add(fails, 'tap-size', '390 phone', `and ${res.small.length - 8} more under 24x24`);
     res.short.slice(0, 8).forEach((m) => add(warns, 'tap-size', '390 phone', `primary under 44: ${m}`));
-    res.jurySmall.filter((m) => !res.small.some((s) => s.startsWith(m.split(' ')[0]))).slice(0, 6).forEach((m) => add(fails, 'tap-size', '390 phone', `jury smallTargets (counts hidden drawer/nav links too): ${m} — give nav/drawer/footer links display:inline-flex; align-items:center; min-height:44px`));
     res.imgOffset.forEach((m) => add(warns, 'phone-img-offset', '390x844', `lone photo hugs one side with a dead gap: ${m} (make it full column width or bleed)`));
     if (!res.fold.h1) add(fails, 'fold', '390x844', 'no <h1> found');
     else if (res.fold.h1.bottom > 844) add(warns, 'fold', '390x844', `the h1 ends at ${res.fold.h1.bottom}px, below the first screen`);
@@ -658,10 +669,14 @@ async function runPhone320() {
 }
 
 async function runNoJs(w, h, phone) {
+  if (argv.includes('--preview')) return;
   const { ctx, p } = await open(w, h, { phone, js: false, reduced: false, settleScroll: false });
   try {
     const res = await p.evaluate(`(() => { ${HELPERS}
       const hidden = [];
+      const main = document.querySelector('main');
+      if (!main?.getClientRects().length || !main.innerText.trim()) hidden.push('empty or hidden main');
+      if (!document.title.trim() || ![...document.querySelectorAll('h1')].some(el=>el.getClientRects().length && el.innerText.trim())) hidden.push('missing title or heading');
       for (const el of document.querySelectorAll('main h1, main h2, main h3, main p, main img, main li, main blockquote, body > footer p')) {
         const r = el.getBoundingClientRect();
         if (r.width < 2 && r.height < 2) continue;
@@ -673,6 +688,7 @@ async function runNoJs(w, h, phone) {
         if (gone) hidden.push(where(el));
       }
       return [...new Set(hidden)]; })()`);
+    copyByViewport.set('static'+w,await p.evaluate(coreCopy));
     res.slice(0, 6).forEach((m) => add(fails, 'no-js', `${w}x${h}`, `invisible without JS: ${m}`));
     if (res.length > 6) add(fails, 'no-js', `${w}x${h}`, `and ${res.length - 6} more invisible without JS`);
   } finally { await ctx.close(); }
@@ -754,6 +770,11 @@ await Promise.all([
   runNoJs(390, 844, true),
 ]);
 
+for(const w of [1440,390]) {
+  const fallback=new Set(copyByViewport.get('static'+w));
+  for (const text of new Set(copyByViewport.get(w)))
+    if (!fallback.has(text)) add(fails,'no-js',w+'px','Missing core copy without JS: '+text.slice(0,80));
+}
 await b.close();
 
 if (asJson) {

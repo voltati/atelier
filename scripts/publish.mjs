@@ -1,3 +1,6 @@
+import {parse} from 'acorn';
+import {parse as parseHTML} from 'parse5';
+import {simple} from 'acorn-walk';
 // Build the folder to upload: only the files the site really uses, nothing from the workshop.
 // node publish.mjs <siteDir> [--out dist] [--preview https://preview.example.org] [--prod https://example.org] [--index] [--zip]
 //   --preview  rewrite absolute links (canonical, og:image, sitemap, JSON-LD) from the production
@@ -53,7 +56,7 @@ function ownership() {
   const state = exists(owner) ? JSON.parse(regular(owner)) : {};
   if (exists(out) && (!lstatSync(out).isDirectory() || !state.build || state.build !== digest(out)))
     throw Error('Unowned or modified dist. Move it aside manually.');
-  if (flags.has('--zip') && exists(zip) && state.zip !== createHash('sha256').update(regular(zip)).digest('hex'))
+  if ((flags.has('--zip') || state.zip) && exists(zip) && state.zip !== createHash('sha256').update(regular(zip)).digest('hex'))
     throw Error('Unowned or modified zip');
   return state;
 }
@@ -65,7 +68,7 @@ if (lock.status !== 0) throw Error('Cannot lock site (busy or flock unavailable)
 const state = ownership();
 const files = [];
 const SKIP_DIR = new Set(['node_modules', 'captures', 'dist', 'shots']);
-const SKIP_FILE = /\.(md|sh|zip|mjs|py|log|psd|ai|sketch|fig)$|\.(webp|jpe?g|png|avif|gif)\.json$|^(package(-lock)?\.json|\.DS_Store)$/i;
+const SKIP_FILE = /\.(md|sh|zip|py|log|psd|ai|sketch|fig)$|\.(webp|jpe?g|png|avif|gif)\.json$|^(package(-lock)?\.json|\.DS_Store)$/i;
 
 
 (function walk(dir) {
@@ -94,11 +97,12 @@ function origin(value) {
 const preview = origin(flags.get('--preview'));
 const index = flags.has('--index');
 if (index && preview) throw Error('Preview must be noindex');
-const scan = (file,body) => JSON.parse(execFileSync('python3',[
-  '-I','-B',join(import.meta.dirname,'lib','asset-refs.py'), /\.css$/i.test(file) ? 'css' : 'html'
-],{input:body,maxBuffer:32*1024*1024}));
-const home = read('index.html');
-const homeRefs = scan('index.html',home);
+const sources = Object.fromEntries(files.filter(f=>/\.(html|css|svg)$/i.test(f)).map(f=>[f,read(f)]));
+const scans = JSON.parse(execFileSync('python3',[
+  '-I','-B',join(import.meta.dirname,'lib','asset-refs.py')
+],{input:JSON.stringify(sources),maxBuffer:64*1024*1024}));
+const homeRefs = scans['index.html'];
+if (!homeRefs) throw Error('Missing index.html');
 const canonical = homeRefs.canonical && /^https?:\/\//i.test(homeRefs.canonical)
   ? new URL(homeRefs.canonical).origin : '';
 const prod = origin(flags.get('--prod') || canonical);
@@ -115,49 +119,146 @@ if (flags.has('--assets')) {
   }
 }
 const local = prod || 'https://local.invalid';
-const rewrite = text => preview ? text.replace(/https?:\/\/[^\s/"'<>?#)]+/gi, host => {
-  try { return new URL(host).origin === prod ? preview : host; }
-  catch { return host; } // JS may contain interpolated URLs
-}) : text;
-const textFile = /\.(html|css|js|webmanifest|json|svg|txt|xml)$/i;
+function replaceOrigin(text) {
+  return text.replace(/(?:https?:)?(?:\\?\/){2}[^\s\\/"'<>?#)]+/gi, host => {
+    try {
+      return new URL(host.replaceAll('\\/','/'),local).origin === prod
+        ? host.includes('\\/') ? preview.replaceAll('/','\\/') : preview : host;
+    } catch { return host; }
+  });
+}
+// Apply edits to original source ranges so formatting and prose survive a preview.
+function rewrite(file,text) {
+  if (!preview) return text;
+  const quoted=value=>value.replace(/(["'`])((?:https?:)?(?:\\?\/){2}[^"'\s`]+)/gi,
+    (_,quote,url)=>quote+replaceOrigin(url));
+  const css=value=>value.replace(/(?:url\(\s*|@import\s+)["']?[^\s"')]+/gi,replaceOrigin);
+  if (/\.css$/i.test(file)) return css(text);
+  if (/\.(?:m?js|json|webmanifest)$/i.test(file)) return quoted(text);
+  if (!/\.(?:html|svg)$/i.test(file)) return replaceOrigin(text);
+  const patches=[];
+  function edit(location,transform) {
+    if(!location) return;
+    const {startOffset:start,endOffset:end}=location;
+    const original=text.slice(start,end), value=transform(original);
+    if(value!==original) patches.push({start,end,value});
+  }
+  function visit(node) {
+    for(const [name,location] of Object.entries(node.sourceCodeLocation?.attrs||{})) {
+      if(name==='style') edit(location,css);
+      else if(/^(?:href|src|srcset|imagesrcset|poster|action|formaction|xlink:href|data(?:-.+)?)$/.test(name) ||
+          name==='content' && node.tagName==='meta') edit(location,replaceOrigin);
+    }
+    for(const child of node.childNodes||[]) {
+      if(child.nodeName==='#text' && ['style','script'].includes(node.tagName))
+        edit(child.sourceCodeLocation,node.tagName==='style'?css:quoted);
+      else visit(child);
+    }
+    if(node.content) visit(node.content);
+  }
+  visit(parseHTML(text,{sourceCodeLocationInfo:true}));
+  for(const {start,end,value} of patches.sort((a,b)=>b.start-a.start))
+    text=text.slice(0,start)+value+text.slice(end);
+  return text;
+}
 const available = new Set(files);
 const stagedText = new Map();
+const work = [], visited = new Set();
+function enqueue(file, doc) {
+  keep.add(file);
+  const key = JSON.stringify([file,doc]);
+  if (!visited.has(key)) {
+    visited.add(key);
+    work.push([file,doc]);
+  }
+}
+for (const file of keep) enqueue(file,local+'/'+file);
 
-function dependency(file, ref, required) {
+function dependency(file, ref, base, doc, required=true) {
   ref = ref.trim();
-  if (!ref || ref.startsWith('#') || ref.startsWith('?')) return;
-  const url = new URL(ref, local + '/' + file);
-  if (url.origin !== local && url.origin !== preview) return;
-  const path = decodeURIComponent(url.pathname.slice(1));
-  if (available.has(path)) keep.add(path);
+  if (!ref || /^[#?]/.test(ref)) return;
+  let path;
+  try {
+    const url = new URL(ref,base);
+    if (url.origin !== local && url.origin !== preview) return;
+    path = decodeURIComponent(url.pathname.slice(1).replace(/%(?![\da-f]{2})/gi,'%25'));
+  } catch {
+    if (!required) return;
+    throw Error('Invalid URL in '+file+': '+ref);
+  }
+  if (path.endsWith('/') || !path) path += 'index.html';
+  if (!available.has(path) && available.has(path+'/index.html')) path += '/index.html';
+  if (available.has(path) && !keep.has(path)) console.log(required?'Dependency':'Inferred',file,'->',path);
+  if (available.has(path)) enqueue(path,/\.m?js$/i.test(path) ? doc : local+'/'+path);
   else if (required) throw Error('Missing local asset in '+file+': '+ref);
 }
 
-function literals(file,body) {
-  // Literal references in JS and structured metadata can be file- or document-relative.
-  for (const [,dir] of body.matchAll(/(?:["'`])\/?(?:\.\/)?(img|fonts)\/[\w./-]*(?:\$\{|['"]\s*\+)/g)) {
-    if (![...declared].some(path=>path.startsWith(dir+'/')))
-      throw Error('Declare dynamic '+dir+' resources in '+file+' with --assets');
+function script(file, body, base, doc) {
+  let tree;
+  try { tree=parse(body,{ecmaVersion:'latest',sourceType:'module'}); }
+  catch {
+    try { tree=parse(body,{ecmaVersion:'latest',sourceType:'script'}); }
+    catch (error) { throw Error(file+': '+error.message); }
   }
-  for (const [,ref] of body.matchAll(/["'`<]([^"'`<>\r\n]+?\.[a-z0-9]{1,12}(?:[?#][^"'`<>\r\n]*)?)["'`>]/gi)) {
-    if (ref.includes('${')) continue;
-    dependency(file,ref,false);
-    if (/\.js$/i.test(file)) dependency('index.html',ref,false);
+  function moduleRef({source}) {
+    if (!source) return;
+    if (typeof source.value !== 'string') throw Error('Unverified dynamic import in '+file);
+    if (/^(?:\.{0,2}\/|https?:)/.test(source.value)) dependency(file,source.value,base,doc);
   }
+  function family(prefix,suffix='') {
+    if (!/^(?:\.{0,2}\/)?[\w.-]+\//.test(prefix)) return;
+    const start = new URL(prefix,doc).pathname.slice(1);
+    if (![...declared].some(f=>f.startsWith(start) && f.endsWith(suffix)))
+      throw Error('Declare dynamic '+prefix+' resources in '+file+' with --assets');
+  }
+  simple(tree,{
+    ImportDeclaration:moduleRef, ImportExpression:moduleRef,
+    ExportNamedDeclaration:moduleRef, ExportAllDeclaration:moduleRef,
+    TemplateLiteral(node) {
+      if (node.expressions.length) family(node.quasis[0].value.cooked||'',node.quasis.at(-1).value.cooked||'');
+    },
+    BinaryExpression(node) {
+      if (node.operator==='+' && typeof node.left.value==='string') family(node.left.value);
+    },
+    Literal({value}) {
+      if (typeof value==='string' && /\.(?:png|webp|gif|avif|jpe?g|svg|woff2?|mp4|webm|json)(?:[?#]|$)/i.test(value))
+        dependency(file,value,doc,doc,false);
+    },
+    AssignmentExpression({left,right}) {
+      if (['src','poster'].includes(left.property?.name) && typeof right.value==='string')
+        dependency(file,right.value,doc,doc);
+    }
+  });
 }
+for (const [file,originDoc] of work) {
+  if (!/\.(html|css|m?js|webmanifest|json|svg|txt|xml)$/i.test(file)) continue;
+  const body = sources[file] ?? read(file);
+  const base = local+'/'+file;
+  if (Object.hasOwn(scans,file)) {
+    const info = scans[file];
+    const doc = new URL(info.base ?? '',base).href;
+    for (const ref of info.refs) dependency(file,ref,doc,doc);
+    for (const ref of info.optional) dependency(file,ref,doc,doc,false);
+    for (const code of info.scripts) script(file,code,doc,doc);
+  } else if (/\.m?js$/i.test(file)) script(file,body,base,originDoc);
+  else if (/webmanifest$|manifest\.json$/i.test(file)) {
+    let manifest;
+    try { manifest=JSON.parse(body); }
+    catch (error) { throw Error(file+': '+error.message); }
+    const images=(group,prefix)=>{
+      for (const key of ['icons','screenshots']) {
+        for (const [i,image] of (group[key]??[]).entries()) {
+          const field=file+' '+prefix+key+'['+i+'].src';
+          if(typeof image?.src!=='string' || !image.src.trim()) throw Error('Missing '+field);
+          dependency(field,image.src,base,base);
+        }
+      }
+    };
+    images(manifest,'');
+    for (const [i,shortcut] of (manifest.shortcuts??[]).entries()) images(shortcut,'shortcuts['+i+'].');
 
-// Set iteration follows transitive references and visits cycles only once.
-// Stage the exact text that was checked, including rewritten preview origins.
-for (const file of keep) {
-  if (!textFile.test(file)) continue;
-  const body = file === 'index.html' ? home : read(file);
-  if (/\.(html|css|svg)$/i.test(file)) {
-    const {refs,scripts,optional} = file === 'index.html' ? homeRefs : scan(file,body);
-    for (const ref of refs) dependency(file,ref,true);
-    for (const ref of optional) dependency(file,ref,false);
-    for (const script of scripts) literals(file,script);
-  } else literals(file,body);
-  stagedText.set(file,Buffer.from(rewrite(body)));
+  }
+  stagedText.set(file,Buffer.from(rewrite(file,body)));
 }
 const block = '# BEGIN publisher draft\n/*\n  X-Robots-Tag: noindex\n# END publisher draft\n';
 let headers = keep.has('_headers') ? read('_headers').replaceAll(block,'') : '';
@@ -177,7 +278,7 @@ for (const line of headers.split(/\r?\n/)) {
   if (index && ['','/','/*','/index','/index.html'].includes(scope) && /^\s*x-robots-tag\s*:.*\b(noindex|none)\b/i.test(line))
     throw Error('Production noindex at ' + scope);
 }
-if (index && /<meta\b(?=[^>]*name\s*=\s*["']?(robots|googlebot|bingbot)\b)[^>]*\b(noindex|none)\b/i.test(home))
+if (index && homeRefs.robots.some(value=>/\b(noindex|none)\b/i.test(value)))
   throw Error('Production homepage meta noindex');
 if (!index) headers = headers.trimEnd() + (headers.trim() ? '\n' : '') + block;
 if (headers) keep.add('_headers');
@@ -199,7 +300,7 @@ try {
   if (!regular(join(stage,'index.html')).length) throw Error('Empty index');
   state.build = digest(stage);
   const changes = [[stage,out]];
-  if (flags.has('--zip')) {
+  if (flags.has('--zip') || (state.zip && exists(zip))) {
     const archive = join(temp,'site.zip');
     execFileSync('python3',['-I','-B','-c','import shutil,sys; shutil.make_archive(sys.argv[1][:-4],"zip",sys.argv[2])',archive,stage]);
     state.zip = createHash('sha256').update(regular(archive)).digest('hex');

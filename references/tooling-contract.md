@@ -111,6 +111,8 @@ node "$T/inspect-ref.mjs" --out "$S/_work/refs" "$REFERENCE"
 node "$T/ledger.mjs" "$(dirname "$S")" "$(basename "$S")"
 ```
 
+Palette crops use the displayed orientation after EXIF rotation. Use full paths for photos that share a basename. The first 24 palette rows appear in `palette.png` and remaining pages in `palette-2.png` and later files. Responsive WebP preserves alpha. OG JPEG flattens transparency onto white.
+
 Verify embedding rights and glyph coverage. The font helper supports Google Fonts Latin subsets, `--ext` for Latin Extended and Fontshare slugs. Keep references private. Use the advisory ledger for known collections only. It compares sibling projects’ decisions, fonts, common CSS and approximate section order.
 
 ## Optional engine hooks
@@ -156,10 +158,13 @@ Run `node "$T/studio-qa.mjs" --dir "$S"` with applicable options. Use opaque in-
 |---|---|---|
 | Mobile LCP | ≥ 2500 ms | ≥ 2000 ms |
 | Initial transfer (rounded) | — | > 650 KiB |
+| Visible non-inline tap target | < 24px | Primary height < 44px |
 | Fixed chrome / short bar controls / target side | — | > 156px / > 4 / < 36px (aim 44px) |
 | Files | Missing 404 in build QA | Missing 404 in lint, DESIGN.md, BRIEF.md, og.jpg, favicon.svg, robots.txt, sitemap.xml, apple-touch-icon.png |
 | Metadata | Title outside 1–70 | Description, OG image tag |
 | Live | Overflow, collisions, broken requests, failed action or return, serious/critical axe issues | Other axe findings |
+
+Use `node scripts/contrast.mjs --check --require-root --css SITE/css/site.css` to enforce the standalone token checks. Without `--check`, the contrast CLI reports findings without failing on low ratios. Draft LCP measurements use one provisional sample. Release QA requires three valid cold samples.
 
 Review the exit status first. A failed run preserves the previous successful `.qa/qa-latest/evidence/` or `.qa/build-latest/evidence/`. Open the PNGs listed by the current `manifest.json` and check `metrics.json`. Use the individual viewport frames for fidelity.
 

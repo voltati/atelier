@@ -70,7 +70,7 @@ test('a detached photo, its mirror and a CSS poster stack are vetoed independent
   }
   const image = '<img class="art" src="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22/%3E">';
   const photo = await check(image);
-  assert.match(photo.issues.join(), /Generic split hero/);
+  assert.match(photo.warnings.join(), /Generic split hero/);
   assert.equal(photo.split.copy, 'left');
   await page.locator('h1').evaluate(el => {
     el.style.width = '500px';
@@ -86,7 +86,7 @@ test('a detached photo, its mirror and a CSS poster stack are vetoed independent
   const stack = await check('<div class="art"><div class="sheet">Stampa</div></div>',
     '.art{width:30%;right:12%;transform:rotate(12deg)}.sheet{height:100%;background:ivory}'+
     '.sheet::before{content:"";position:absolute;inset:0;background:repeating-radial-gradient(red,blue 10px)}');
-  assert.match(stack.issues.join(), /Generic split hero/);
+  assert.match(stack.warnings.join(), /Generic split hero/);
   assert.equal((await check('<div class="art" data-hero-media></div>')).split.copy,'left');
   for (const style of ['.art{inset:0;width:100%;height:100%;z-index:-1}', '.art{top:740px}',
     '.art{display:none}', '.art{opacity:0}', '.art{width:110px;height:110px}', 'h1{text-align:center}']) {
@@ -96,7 +96,7 @@ test('a detached photo, its mirror and a CSS poster stack are vetoed independent
   assert.equal((await check(image,'h1{font-size:48px}.art{top:218px;width:76%;height:300px}')).split,null);
 });
 
-test('board comparison requires three pairs without generic splits, duplicates or wrong sizes', t => {
+test('board comparison requires three pairs without duplicates or wrong sizes and allows reviewed splits', t => {
   const dir = temp(t);
   const file = join(dir,'sketchboard.html');
   function render(broken,split=false) {
@@ -116,14 +116,7 @@ test('board comparison requires three pairs without generic splits, duplicates o
   assert.equal(manifest.skill,workflow);
   assert.equal(Object.keys(manifest.artboards).length,6);
   assert.ok(readFileSync(manifest.comparison).length > 100);
-  assert.throws(()=>render(false,true),error=> {
-    assert.match(error.stderr,/concept-a: Generic split hero/);
-    const run = error.stdout.match(/Rendered concept-a .* -> (.+)\/concept-a.png/)[1];
-    assert.ok(existsSync(join(run,'concept-b.png')));
-    assert.ok(!existsSync(join(run,'comparison.png')));
-    assert.ok(!existsSync(join(run,'redlines.json')));
-    return true;
-  });
+  assert.match(render(false,true),/Redlines written/);
   assert.throws(()=>render(true),error=> {
     assert.match(error.stderr,/identical rendering/);
     assert.match(error.stderr,/expected a 390x844 board/);

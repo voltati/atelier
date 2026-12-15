@@ -95,7 +95,9 @@
 
   const resetStatic = () => {
     revealEls.forEach((el) => el.classList.add('is-in'));
-    wordGroups.forEach(({ el, spans }) => {
+    wordGroups.forEach(group => {
+      const { el, spans } = group;
+      group.lit = spans.length;
       el.style.setProperty('--sc-p', '1');
       el.style.setProperty('--p', '1');
       spans.forEach((s) => s.classList.add('is-lit'));
@@ -170,7 +172,9 @@
   const stageData = new Map();
   const panData = new Map();
 
+  let geometryDirty = true;
   const measure = () => {
+    geometryDirty = true;
     restoreLayout();
     const sy = window.scrollY || 0;
     vh = window.innerHeight || 900;
@@ -236,7 +240,8 @@
     const on = motionAllowed();
     const fine = isFinePointer();
 
-    if (on) {
+    if (on && (dy || geometryDirty)) {
+      geometryDirty = false;
       for (const el of scrubSet) {
         const g = geom.get(el);
         if (!g) continue;
@@ -246,12 +251,16 @@
         el.style.setProperty('--p', pStr);
       }
 
-      for (const { el, spans } of wordGroups) {
+      for (const group of wordGroups) {
+        const { el, spans } = group;
         const p = parseFloat(el.style.getPropertyValue('--sc-p') || '0');
         const n = spans.length;
-        for (let i = 0; i < n; i++) {
-          spans[i].classList.toggle('is-lit', p >= (i / n) * 0.62);
+        const lit = Math.min(n, Math.floor(p * n / 0.62) + 1);
+        const previous = group.lit ?? 0;
+        for (let i = Math.min(previous, lit); i < Math.max(previous, lit); i++) {
+          spans[i].classList.toggle('is-lit', i < lit);
         }
+        group.lit = lit;
       }
 
       if (fine) {
@@ -260,7 +269,7 @@
           if (!g || g.top + g.height < sy - 140 || g.top > sy + vh + 140) continue;
           const speed = parseFloat(el.getAttribute('data-parallax') || '16');
           const norm = ((g.top - sy + g.height * 0.5) / vh - 0.5) * 2;
-          const shift = Math.max(-speed, Math.min(speed, norm * speed));
+          const shift = Math.max(-1, Math.min(1, norm)) * speed;
           transform(el,'parallax',`translate3d(0, ${shift.toFixed(1)}px, 0)`);
         }
         for (const el of driftEls) {
@@ -268,7 +277,7 @@
           if (!g || g.top + g.height < sy - 140 || g.top > sy + vh + 140) continue;
           const speed = parseFloat(el.getAttribute('data-drift') || '28');
           const norm = ((g.top - sy + g.height * 0.5) / vh - 0.5) * 2;
-          const shift = Math.max(-speed, Math.min(speed, norm * speed));
+          const shift = Math.max(-1, Math.min(1, norm)) * speed;
           transform(el,'drift',`translate3d(${shift.toFixed(1)}px, 0, 0)`);
         }
       }
@@ -348,9 +357,9 @@
   }
 
   // 5. Pointer & Micro-Interaction Primitives (strictly guarded: non-touch, fine-pointer, motionAllowed)
-  if (motionAllowed()) {
+  if (motionAllowed() && isFinePointer()) {
     document.querySelectorAll('[data-split-hover]').forEach((el) => {
-      if (el.querySelector('.sh-wrap')) return;
+      if (el.children.length) return;
       const label = (el.textContent || '').trim();
       if (!label) return;
       el.textContent = '';
@@ -566,6 +575,10 @@
       }, { threshold: 0.05 });
       hideTargets.forEach((el) => io.observe(el));
     }
+    new MutationObserver(syncBar).observe(document.documentElement, {
+      subtree:true, attributes:true, attributeFilter:['open'], childList:true
+    });
+    syncBar();
     window.__atelierSyncBar = syncBar;
   }
 
@@ -588,7 +601,21 @@
   });
 
   document.querySelectorAll('dialog').forEach((dlg) => {
-    dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+    let backdropPointer;
+    const outside = event => {
+      const r = dlg.getBoundingClientRect();
+      return event.target === dlg && (event.clientX < r.left || event.clientX > r.right ||
+        event.clientY < r.top || event.clientY > r.bottom);
+    };
+    dlg.addEventListener('pointerdown', event => {
+      backdropPointer = event.button === 0 && outside(event) ? event.pointerId : undefined;
+    });
+    dlg.addEventListener('pointercancel', () => { backdropPointer = undefined; });
+    dlg.addEventListener('pointerup', event => {
+      const dismiss = backdropPointer === event.pointerId && outside(event);
+      backdropPointer = undefined;
+      if (dismiss) dlg.close();
+    });
     dlg.addEventListener('close', () => window.__atelierSyncBar?.());
   });
 
@@ -609,15 +636,24 @@
       window.open(`https://wa.me/${phone}?text=${encodeURIComponent(buildText())}`, '_blank', 'noopener');
     });
     const copyBtn = form.querySelector('[data-wa-copy]');
-    if (copyBtn && navigator.clipboard) {
-      copyBtn.addEventListener('click', async () => {
-        const orig = copyBtn.textContent;
-        try {
-          await navigator.clipboard.writeText(buildText());
-          copyBtn.textContent = copyBtn.getAttribute('data-copied-label') || 'Copied';
-          setTimeout(() => { copyBtn.textContent = orig; }, 2200);
-        } catch { /* ignore */ }
-      });
-    }
+    if (!copyBtn) return;
+    if (copyBtn instanceof HTMLButtonElement) copyBtn.type = 'button';
+    const original = [...copyBtn.childNodes];
+    let timer, attempt = 0;
+    copyBtn.addEventListener('click', async event => {
+      event.preventDefault();
+      const id = ++attempt;
+      clearTimeout(timer);
+      let label;
+      try {
+        await navigator.clipboard.writeText(buildText());
+        label = copyBtn.dataset.copiedLabel || 'Copied';
+      } catch {
+        label = copyBtn.dataset.copyErrorLabel || 'Copy failed';
+      }
+      if (id !== attempt) return;
+      copyBtn.textContent = label;
+      timer = setTimeout(() => copyBtn.replaceChildren(...original), 2200);
+    });
   });
 })();

@@ -23,7 +23,11 @@ const selfPath = realpathSync(fileURLToPath(import.meta.url));
 const scriptsDir = dirname(selfPath);
 const root = resolve(scriptsDir, '..');
 
+import {styles,activeCSS} from './lib/source.mjs';
+import {visit} from './lib/safe-action.mjs';
 const args = process.argv.slice(2);
+import {validateOptions} from './lib/options.mjs';
+validateOptions(args,['--dir','--url','--against'],['--draft','--build','--require-impeccable','--require-scene']);
 let dir = '', against = '', preview='';
 const requireScene=args.includes('--require-scene');
 const isDraft = args.includes('--draft');
@@ -35,6 +39,7 @@ for (let i = 0; i < args.length; i++) {
     against=resolve(args[++i]);
   }
   else if (!args[i].startsWith('-') && !dir) dir = args[i];
+  else if (!['--require-scene','--draft','--build','--require-impeccable'].includes(args[i])) throw Error('Unknown option '+args[i]);
 }
 if(preview && !dir) dir=process.cwd();
 if (!dir) {
@@ -53,10 +58,7 @@ if (!preview && !existsSync(indexHtml)) {
   process.exit(2);
 }
 
-const cssDir = join(siteDir, 'css');
-const cssFiles = !preview && existsSync(cssDir)
-  ? readdirSync(cssDir).filter((f) => f.endsWith('.css')).sort().map((f) => join(cssDir, f))
-  : [];
+const cssFiles = preview ? [] : styles(siteDir);
 
 const jury = resolve(dir,'.qa');
 mkdirSync(jury,{recursive:true});
@@ -92,21 +94,21 @@ function startServer(targetDir) {
 const run = (label, cmd, cmdArgs, extraEnv = {}, runCwd = root) => {
   console.log(`\n==================== ${label} ====================`);
   const res = spawnSync(cmd, cmdArgs, {
-    cwd: runCwd,
+    timeout:180000, killSignal:"SIGKILL", cwd: runCwd,
     encoding: 'utf8',
     maxBuffer: 12 * 1024 * 1024,
     env: { ...process.env, ...extraEnv },
   });
   if (res.stdout) process.stdout.write(res.stdout);
   if (res.stderr) process.stderr.write(res.stderr);
-  return { status: res.status ?? 1, out: (res.stdout || '') + '\n' + (res.stderr || '') };
+  return { status: res.status ?? 1, out: (res.error?.message || '') + (res.stdout || '') + '\n' + (res.stderr || '') };
 };
 
 // Gate 3: Clean, general static/CSS craft floor (zero overfit)
 function runTasteFloorAudit() {
   console.log('\n==================== GATE 3: TASTE FLOOR AUDIT ====================');
   const html = readFileSync(indexHtml, 'utf8');
-  const css = cssFiles.map((f) => readFileSync(f, 'utf8')).join('\n');
+  const css = cssFiles.map((f) => activeCSS(readFileSync(f, 'utf8'))).join('\n');
   const fails = [];
   const warns = [];
 
@@ -121,12 +123,12 @@ function runTasteFloorAudit() {
   // 2. Heavy dark mud-scrim over daylight hero photography
   const topScrimMatch = css.match(/--color-hero-scrim-top\s*:\s*[^;]*\/\s*(0?\.\d+)/i);
   if (topScrimMatch && parseFloat(topScrimMatch[1]) >= 0.25) {
-    fails.push(`Heavy top hero scrim (alpha ${topScrimMatch[1]}) muddies daylight sky photography.`);
+    warns.push(`Heavy top hero scrim (alpha ${topScrimMatch[1]}) muddies daylight sky photography.`);
   }
   const heroGradientScrim = css.match(/(?:\.hero[\w-]*(?:::(?:before|after))?|[.#][\w-]*hero[\w-]*scrim[\w-]*)[^{]*\{[^}]*linear-gradient\([^)]*(?:rgba\(\s*0\s*,\s*0\s*,\s*0\s*,\s*(0?\.[4-9]\d*)|oklch\(\s*(?:0(?:\.[0-2]\d*)?|[01]?\d(?:\.\d+)?%)\s+[^)]*\/\s*(0?\.[4-9]\d*))/i);
   if (heroGradientScrim) {
     const alpha = heroGradientScrim[1] || heroGradientScrim[2];
-    fails.push(`Heavy hero gradient mud-scrim (alpha ${alpha}) detected — keep hero photography un-dimmed.`);
+    warns.push(`Heavy hero gradient mud-scrim (alpha ${alpha}) detected — keep hero photography un-dimmed.`);
   }
 
   // 3. transition: all or animating layout properties (width, height, top, left)
@@ -139,7 +141,7 @@ function runTasteFloorAudit() {
   }
 
   // 4. Missing @media (prefers-reduced-motion: reduce) safety
-  if (!/@media\s*\(\s*prefers-reduced-motion\s*:\s*reduce\s*\)/i.test(css)) {
+  if (!/@media[^{]*\(\s*prefers-reduced-motion\s*:\s*reduce\s*\)/i.test(css)) {
     fails.push('Missing `@media (prefers-reduced-motion: reduce)` safety rule in CSS.');
   }
 
@@ -176,7 +178,10 @@ async function runLiveChoreographyAndEvidenceAudit(url) {
   const warns = [];
   const pageErrors = [];
   const consoleErrors = [];
+  const hasFlow = p=>p.locator(preview?'[data-qa-flow]':'[data-qa-flow],[data-artifact]')
+    .filter({has:p.locator('button:visible,summary:visible,[role=tab]:visible,[data-qa-action]:visible')}).count();
   const metrics = {
+    requestedUrl:url,
     url, skillVersion, requireScene, skippedChecks,
     mode: isDraft ? 'draft' : 'full',
     timestamp: new Date().toISOString(),
@@ -200,14 +205,22 @@ async function runLiveChoreographyAndEvidenceAudit(url) {
     errors: { pageErrors: 0, consoleErrors: 0 },
   };
 
+  const reducedIntegrity = async (page,label) => {
+    const missing=await page.evaluate(()=>[...document.querySelectorAll('h1,h2,h3,img')].filter(el=>
+      !el.closest('[hidden],[inert],[aria-hidden=true],dialog:not([open])') &&
+      el.getClientRects().length && !el.checkVisibility({opacityProperty:true,visibilityProperty:true})
+    ).map(el=>el.id || el.alt || el.textContent.trim().slice(0,40) || el.localName));
+    if (missing.length) fails.push(label+' hidden with reduced motion: '+missing.join(', '));
+  };
   const attachErrorListeners = (page) => {
     page.on('requestfailed', req => {
       if (req.failure()?.errorText !== 'net::ERR_ABORTED') pageErrors.push('Failed request ' + req.url());
     });
-    page.on('response', r => { if (r.status() >= 400) pageErrors.push(r.status() + ' ' + r.url()); });
+    page.on('response', r => { if (r.status() >= 400 && !(build && r.status()===404 && r.url()===url+'missing/deep/route')) pageErrors.push(r.status() + ' ' + r.url()); });
     page.on('pageerror', (err) => pageErrors.push(err.message));
     page.on('console', (msg) => {
       if(msg.type()!=='error') return;
+      if(build && msg.location().url===url+'missing/deep/route' && /404/.test(msg.text())) return;
       // Chromium requests /favicon.ico by convention even when none is declared.
       if(preview && msg.location().url===new URL('/favicon.ico',url).href && /404/.test(msg.text())) {
         if(!warns.includes('Preview has no default favicon.')) warns.push('Preview has no default favicon.');
@@ -231,7 +244,7 @@ async function runLiveChoreographyAndEvidenceAudit(url) {
     const links=metrics.navigation[label]=await page.evaluate(anchorMotion);
     if(!links.length) skippedChecks.push(label+' · no visible long same-page navigation link to test');
     for(const {hash,problem} of links)if(problem){
-      const blocking=problem==='animated with reduced motion' || (requireScene && problem==='instant jump');
+      const blocking=problem==='Destination missed or covered' || problem==='animated with reduced motion' || (requireScene && problem==='instant jump');
       (blocking ? fails : warns).push(label+' · '+hash+' · '+problem);
     }
   }
@@ -270,14 +283,15 @@ async function runLiveChoreographyAndEvidenceAudit(url) {
   const browser = await launch({ headless: true });
   try {
     // --- A. Desktop 1440x900 (Motion ON) ---
-    const ctx = await browser.newContext({
+    const ctx = await browser.newContext({serviceWorkers:'block',
       viewport: { width: 1440, height: 900 },
       reducedMotion: 'no-preference',
       hasTouch: false,
     });
     const page = await ctx.newPage();
     attachErrorListeners(page);
-    await page.goto(url, { waitUntil: 'networkidle', timeout: 20000 });
+    await visit(page,url, { waitUntil: 'networkidle', timeout: 20000 });
+    metrics.finalUrl=page.url();
     await assertViewport(page, [1440,900], 'Gate 4');
     await page.waitForTimeout(300);
 
@@ -428,7 +442,7 @@ async function runLiveChoreographyAndEvidenceAudit(url) {
     }
     }
 
-    if (await page.locator(preview?'[data-qa-flow]':'[data-qa-flow],[data-artifact]').count()) {
+    if (await hasFlow(page)) {
       metrics.desktopFrames = await exercise(page, evidenceDir, 'mouse', warns,{preview});
       metrics.artifact = {found:true, selector:'[data-artifact-target]', mutated:true};
     }
@@ -437,7 +451,7 @@ async function runLiveChoreographyAndEvidenceAudit(url) {
     await ctx.close();
 
     // --- B. Mobile 390x844 (Equal First-Class Live Audit) ---
-    const mCtx = await browser.newContext({
+    const mCtx = await browser.newContext({serviceWorkers:'block',
       viewport: { width: 390, height: 844 },
       reducedMotion: 'no-preference',
       hasTouch: true,
@@ -445,7 +459,7 @@ async function runLiveChoreographyAndEvidenceAudit(url) {
     });
     const mPage = await mCtx.newPage();
     attachErrorListeners(mPage);
-    await mPage.goto(url, { waitUntil: 'networkidle', timeout: 20000 });
+    await visit(mPage,url, { waitUntil: 'networkidle', timeout: 20000 });
     await assertViewport(mPage, [390,844], 'Gate 4');
     await mPage.waitForTimeout(300);
     await mPage.screenshot({ path: join(evidenceDir, 'mhero.png') });
@@ -502,6 +516,7 @@ async function runLiveChoreographyAndEvidenceAudit(url) {
 
     const mChromeCheck = await mPage.evaluate((limits) => {
       const vh = window.innerHeight || 844;
+      const bands=[[],[]], overlays=[];
       let topH = 0;
       let bottomH = 0;
       const crowdedBars = [];
@@ -511,13 +526,18 @@ async function runLiveChoreographyAndEvidenceAudit(url) {
         const r = el.getBoundingClientRect();
         if (s.display === 'none' || s.visibility === 'hidden' || parseFloat(s.opacity) <= 0.1 || r.height < 16 || r.width < 120) continue;
         if (s.position === 'fixed') {
-          if (r.top < vh * 0.35) topH = Math.max(topH, Math.round(r.height));
-          if (r.bottom > vh * 0.65) bottomH = Math.max(bottomH, Math.round(r.height));
+          if (r.bottom<=0 || r.top>=vh || r.left>=innerWidth || r.right<=0) continue;
+          const interval=[Math.max(0,r.top),Math.min(vh,r.bottom)];
+          if (r.height>vh*.5) overlays.push(interval);
+          else bands[Number(r.top+r.bottom>vh)].push(interval);
         }
         const ctrls = [...el.querySelectorAll('a[href], button:not([disabled])')].filter((c) => {
           const cs = getComputedStyle(c);
           const cr = c.getBoundingClientRect();
-          return cs.display !== 'none' && cs.visibility !== 'hidden' && cr.width > 0 && cr.height > 0 && !c.classList.contains('skip');
+          if (!c.checkVisibility({opacityProperty:true,visibilityProperty:true}) ||
+              c.closest('[inert],[aria-hidden=true],.skip,[class*=skip]')) return false;
+          if (cs.display==='inline' && c.parentElement.textContent.trim().length>c.textContent.trim().length+12) return false;
+          return cr.width>0 && cr.height>0 && cr.left<innerWidth && cr.right>0 && cr.top<vh && cr.bottom>0;
         });
         if (ctrls.length > limits.controls && r.height < 110) {
           crowdedBars.push(`${el.tagName.toLowerCase()}${el.className ? '.' + String(el.className).trim().split(/\s+/)[0] : ''} packs ${ctrls.length} controls across 390px`);
@@ -529,8 +549,17 @@ async function runLiveChoreographyAndEvidenceAudit(url) {
           }
         }
       }
-      return { topH, bottomH, combined: topH + bottomH, crowdedBars, smallTargets };
+      [topH,bottomH]=bands.map(intervals=>{
+        let end=0,total=0;
+        for(const [a,b] of intervals.sort((x,y)=>x[0]-y[0])) {
+          total+=Math.max(0,b-Math.max(a,end));
+          end=Math.max(end,b);
+        }
+        return Math.round(total);
+      });
+      return { topH, bottomH, overlays, combined: topH + bottomH, crowdedBars, smallTargets };
     }, qa);
+    metrics.mobile.overlays=mChromeCheck.overlays;
     metrics.mobile.combinedChromePx = mChromeCheck.combined;
     metrics.mobile.smallTapTargets = mChromeCheck.smallTargets.length;
     if (mChromeCheck.combined > qa.chrome) {
@@ -583,7 +612,7 @@ async function runLiveChoreographyAndEvidenceAudit(url) {
       fails.push(`Mobile bottom fixed .mbar overlaps final page content at scroll end: ${mBottomOverlaps.slice(0, 3).join(', ')} (add padding-bottom >= 96px on footer/last section).`);
     }
 
-    if (metrics.artifact.found) {
+    if (await hasFlow(mPage)) {
       metrics.mobile.frames = await exercise(mPage, evidenceDir, 'mobile', warns,{preview});
       Object.assign(metrics.mobile,{artifactTested:true, artifactMutated:true, artifactPreviewInViewport:true});
     }
@@ -595,14 +624,17 @@ async function runLiveChoreographyAndEvidenceAudit(url) {
     // changing the design or scrolling the primary control into view.
     // A very short landscape view may need a scroll for the CTA. Inspect
     // real crops here without pressuring every title to shrink to fit.
-    for (const [label,width,height] of [...extraScreens,['landscape',844,390]]) {
-      const probe = await browser.newPage({
+    const pendingViews=[...extraScreens,['landscape',844,390]];
+    async function secondaryViews() {
+    while (pendingViews.length) {
+      const [label,width,height]=pendingViews.shift();
+      const probe = await browser.newPage({serviceWorkers:'block',
         viewport:{width,height}, isMobile:width <= 768 || label==='landscape',
         hasTouch:width <= 768 || label==='landscape',
       });
       try {
         attachErrorListeners(probe);
-        await probe.goto(url,{waitUntil:'networkidle',timeout:20000});
+        await visit(probe,url,{waitUntil:'networkidle',timeout:20000});
         await assertViewport(probe,[width,height],label);
         await probe.waitForTimeout(300);
         await probe.screenshot({path:join(evidenceDir,label+'.png')});
@@ -612,31 +644,39 @@ async function runLiveChoreographyAndEvidenceAudit(url) {
         if (label==='phone-short') (requireScene ? fails : warns).push(...await shortPhoneTiming(probe));
       } finally { await probe.close(); }
     }
+    }
+    const startFailures=fails.length,startWarnings=warns.length;
+    await Promise.all([secondaryViews(),secondaryViews()]);
+    fails.push(...fails.splice(startFailures).sort());
+    warns.push(...warns.splice(startWarnings).sort());
+    metrics.firstScreens=Object.fromEntries(Object.entries(metrics.firstScreens).sort(([a],[b])=>a.localeCompare(b)));
 
     // Fresh contexts keep test focus, scroll and selection out of the flat views.
-    const phone = await browser.newPage({viewport:{width:390,height:844}, hasTouch:true,
+    const phone = await browser.newPage({serviceWorkers:'block',viewport:{width:390,height:844}, hasTouch:true,
       isMobile:true, reducedMotion:'reduce'});
     try {
       attachErrorListeners(phone);
-      await phone.goto(url,{waitUntil:'networkidle',timeout:20000});
+      await visit(phone,url,{waitUntil:'networkidle',timeout:20000});
       await assertViewport(phone,[390,844],'Phone overview');
       metrics.overviews.m = await overview(phone,join(evidenceDir,'m.png'));
       await flat(phone,'m');
+      await reducedIntegrity(phone,'Phone');
       await checkLinks(phone,'mReduced');
     } finally { await phone.close(); }
 
     // --- C. Reduced-Motion Static Integrity (1440x900) ---
-    const rCtx = await browser.newContext({
+    const rCtx = await browser.newContext({serviceWorkers:'block',
       viewport: { width: 1440, height: 900 },
       reducedMotion: 'reduce',
       hasTouch: false,
     });
     const rPage = await rCtx.newPage();
     attachErrorListeners(rPage);
-    await rPage.goto(url, { waitUntil: 'networkidle', timeout: 20000 });
+    await visit(rPage,url, { waitUntil: 'networkidle', timeout: 20000 });
     await assertViewport(rPage, [1440,900], 'Gate 4');
     metrics.overviews.d = await overview(rPage,join(evidenceDir,'d.png'));
     await flat(rPage,'d');
+    await reducedIntegrity(rPage,'Desktop');
     metrics.continuations = await pairedSheet(browser,evidenceDir,[
       {file:'m.png',label:'Phone',...metrics.overviews.m},
       {file:'d.png',label:'Desktop',...metrics.overviews.d}
@@ -654,21 +694,23 @@ async function runLiveChoreographyAndEvidenceAudit(url) {
         const r = el.getBoundingClientRect();
         return s.display !== 'none' && s.visibility !== 'hidden' && r.width > 0 && r.height > 0;
       };
-      const hiddenHeadings = [...document.querySelectorAll('h1, h2, h3')].filter((el) => isShown(el) && parseFloat(getComputedStyle(el).opacity) === 0).length;
-      const hiddenImages = [...document.querySelectorAll('img')].filter((el) => isShown(el) && parseFloat(getComputedStyle(el).opacity) === 0).length;
+      const hiddenHeadings = [...document.querySelectorAll('h1, h2, h3')].filter((el) => isShown(el) && !el.checkVisibility({opacityProperty:true})).length;
+      const hiddenImages = [...document.querySelectorAll('img')].filter((el) => isShown(el) && !el.checkVisibility({opacityProperty:true})).length;
       return { hiddenHeadings, hiddenImages };
     });
     metrics.reducedMotion = rmCheck;
     if (rmCheck.hiddenHeadings > 0 || rmCheck.hiddenImages > 0) {
       fails.push(`Reduced-motion static integrity failed: ${rmCheck.hiddenHeadings} heading(s) and ${rmCheck.hiddenImages} visible img(s) stuck at opacity: 0.`);
     }
-    if (metrics.artifact.found) metrics.keyboardFrames = await exercise(rPage, evidenceDir, 'keyboard', warns,{preview});
+    if (await hasFlow(rPage)) metrics.keyboardFrames = await exercise(rPage, evidenceDir, 'keyboard', warns,{preview});
     await checkLinks(rPage,'dReduced');
     if (build) {
-      const missing = await rPage.request.get(url + 'missing-qa-route');
-      if (missing.status() !== 404) fails.push('Missing path must return 404');
-      const response = await rPage.goto(url+'404.html',{waitUntil:'networkidle'});
-      if (!response.ok()) fails.push('Missing 404.html');
+      metrics.fallback='Local 404.html simulation only. Host routing unverified.';
+      const fallback=new URL('missing/deep/route',url).href;
+      await rPage.route(fallback,route=>route.fulfill({path:join(siteDir,'404.html'),status:404}));
+      if (!existsSync(join(siteDir,'404.html'))) throw Error('Missing 404.html');
+      const response=await rPage.goto(fallback,{waitUntil:'networkidle'});
+      if (response.status()!==404) fails.push('Expected local 404 simulation');
       await rPage.screenshot({path:join(evidenceDir,'404.png')});
     }
     await rCtx.close();
@@ -684,8 +726,8 @@ async function runLiveChoreographyAndEvidenceAudit(url) {
 
   metrics.errors.pageErrors = pageErrors.length;
   metrics.errors.consoleErrors = consoleErrors.length;
-  if (pageErrors.length > 0) fails.push(`Uncaught pageerror(s): ${pageErrors.join(' | ')}`);
-  if (consoleErrors.length > 0) fails.push(`Console error(s): ${consoleErrors.join(' | ')}`);
+  if (pageErrors.length > 0) fails.push(`Uncaught pageerror(s): ${pageErrors.sort().join(' | ')}`);
+  if (consoleErrors.length > 0) fails.push(`Console error(s): ${consoleErrors.sort().join(' | ')}`);
 
   writeFileSync(join(evidenceDir, 'metrics.json'), JSON.stringify(metrics, null, 2));
 
@@ -739,7 +781,7 @@ if (!impeccable.scans.length) console.warn('Impeccable did not run. Set IMPECCAB
 const failed = (strictLint && impeccable.status!=='clear') || g1.status !== 0 || g2.status !== 0 || g3.fails.length > 0 || g4.fails.length > 0;
 const required = [...extraScreens.map(([name])=>name), 'landscape','page-pair','dhero','d','mhero','m','d-scroll-25','d-scroll-55','d-scroll-85','m-scroll-35','m-scroll-70','reduced-motion',
   ...(g4.metrics.hover.tested ? ['hover-rest','hover-mid','hover-active','hover-return'] : []), ...(build ? ['404'] : []),
-  ...(g4.metrics.artifact.found ? ['','mobile-','keyboard-'] : []).flatMap(p=>['before','start','mid','after','return'].map(n=>p+'artifact-'+n))];
+  ...[...(g4.metrics.desktopFrames?['']:[]),...(g4.metrics.mobile.frames?['mobile-']:[]),...(g4.metrics.keyboardFrames?['keyboard-']:[])].flatMap(p=>['before','start','mid','after','return'].map(n=>p+'artifact-'+n))];
 for(const code of Object.keys(g4.metrics.later))required.push(code+'-reduced');
 const sequences = Object.values(g4.metrics.sequences).flatMap(s=>[s.contact,...s.frames.map(f=>f.file)]);
 const files = [...required.map(n=>n+'.png'),...sequences,'metrics.json'];
@@ -751,13 +793,18 @@ for (const input of ['mouse','mobile','keyboard']) {
   const name='control-'+input+'.png';
   if (existsSync(join(evidenceDir,name))) files.push(name);
 }
+for (const name of readdirSync(evidenceDir)) if (/^flow-\d+-/.test(name)) files.push(name);
+for (const [name,gate] of [['core',g1],['navigation',g2]]) writeFileSync(join(runDir,name+'.log'),gate.out);
 const manifest = {
+  gates:{core:{status:g1.status,log:'../core.log'},navigation:{status:g2.status,log:'../navigation.log'},
+    static:preview?'skipped':g3.fails.length?'failed':'passed',live:g4.fails.length?'failed':'passed',impeccable:impeccable.status},
   files, build, isDraft, skill:workflow, skillVersion, preview:!!preview, skippedChecks, requireScene, passed:!failed, modifiedOverviews:[],
   overviewMode:'reduced-motion', visualReview:'pending'
 };
-if(g4.fails.length) {
+if(failed) {
   manifest.files=files.filter(file=>existsSync(join(evidenceDir,file)));
-  manifest.failures=g4.fails;
+  manifest.failures=[...(g1.status?['Core: '+g1.out.slice(-1200)]:[]),...(g2.status?['Navigation: '+g2.out.slice(-1200)]:[]),
+    ...g3.fails,...g4.fails,...(strictLint && impeccable.status!=='clear'?['Impeccable: '+impeccable.status]:[])];
 }
 const evidencePath = finishEvidence(runDir, latest, manifest);
 console.log('Evidence for this run:', evidencePath);

@@ -92,20 +92,47 @@ import { setTimeout as delay } from 'node:timers/promises';
     const draft='https://draft.invalid';
     const html='<link rel=canonical href='+prod+'/><meta property="og:image" content="'+prod+'/og.jpg">'+
       '<script type="application/ld+json">{"url":"'+prod+'/"}</script><a href="https://example.invalid.other/">Other</a>';
-    write('index.html',html);
+    const prose='<p>Visit https://example.invalid/</p><script>/* //example.invalid/ */</script>';
+    write('index.html',html+prose);
     write('og.jpg','og');
     write('sitemap.xml','<loc>'+prod+'/</loc>');
     const headers=draft+'/*\n  X-Robots-Tag: noindex\n';
     write('_headers',headers);
     run('--preview',draft);
-    assert.equal(read('index.html'),html.replaceAll(prod,draft));
+    assert.equal(read('index.html'),html.replaceAll(prod,draft)+prose);
     assert.equal(read('sitemap.xml'),'<loc>'+draft+'/</loc>');
     run('--index');
     assert.equal(read('_headers'),headers);
-    assert.equal(read('index.html'),html);
+    assert.equal(read('index.html'),html+prose);
     write('_headers',prod+'/*\n  X-Robots-Tag: noindex\n');
     assert.throws(()=>run('--index'),/Production noindex/);
     assert.equal(read('_headers'),headers);
+  });
+
+  test('base paths, alternate routes, escaped references, social and manifest assets',t=>{
+    const {site,write,read,run}=fixture(t);
+    mkdirSync(join(site,'en'));
+    write('en/index.html','English');
+    write('index.html',String.raw`
+      <!-- <meta name="robots" content="noindex"> -->
+      <link rel=canonical href="https://prod.invalid/">
+      <base href="/img/"><link rel=preconnect href="/">
+      <link rel=alternate hreflang=en href="/en/">
+      <link rel=manifest href="app.webmanifest">
+      <meta property="og:image:secure_url" content="https://prod.invalid/img/social.png">
+      <style>body{background:url(hero\20 image.png)}</style>
+      <script type="application/ld+json">{"url":"https:\/\/prod.invalid\/en"}</script>
+      <script>const text="report.pdf", optional="bad%crop.png"</script>
+      <a href="download.pdf">Download</a>`);
+    for (const f of ['hero image.png','social.png','report.pdf','download.pdf']) write('img/'+f,f);
+    write('img/app.webmanifest','{"icons":[{"src":"icon.png"}]}');
+    assert.throws(()=>run(),/icons\[0\].src/);
+    write('img/icon.png','icon');
+    run('--index');
+    run('--preview','https://draft.invalid');
+    for (const f of ['hero image.png','social.png','icon.png','download.pdf']) assert.ok(read('img/'+f));
+    assert.ok(!existsSync(join(site,'dist/img/report.pdf')));
+    assert.ok(!read('index.html').includes('prod.invalid'));
   });
 
   test('concurrent builds serialize folder, archive and ownership',async t=>{

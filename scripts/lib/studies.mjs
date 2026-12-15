@@ -11,7 +11,7 @@ import { assertViewport } from './evidence.mjs';
 import { captureScenes, captureLater } from './scenes.mjs';
 import { overview, pairedSheet, sheet } from './sequence.mjs';
 
-export async function renderStudies({browser,open,waitAssets,separate=false,names,outDir,redlines,directions,heroes,extractBoardMetrics}) {
+export function validateStudies(names,directions,heroes) {
   if (!names.length || names.length > 3 || new Set(names).size !== names.length ||
       names.some(name => !/^[a-z][a-z0-9-]{0,20}$/.test(name)))
     throw Error('Use one to three unique data-sequence names with a lowercase initial and up to 21 lowercase letters, digits or hyphens.');
@@ -20,6 +20,10 @@ export async function renderStudies({browser,open,waitAssets,separate=false,name
     throw Error('directions.html needs three sibling studies in order: data-sequence="a", "b", "c".');
   if (heroes && !['a,b','a,b,c'].includes(names.join()))
     throw Error('heroes.html needs data-sequence="a", "b", "c" for directions or "a", "b" for a challenge.');
+}
+
+export async function renderStudies({browser,open,waitAssets,separate=false,names,outDir,redlines,directions,heroes,extractBoardMetrics}) {
+  validateStudies(names,directions,heroes);
   const compact=[], pages=[], details=[], fonts=new Set(), seen=new Map(), seenFocus=new Map();
   if (directions) redlines.studies={};
   if (heroes) redlines.compact={};
@@ -125,12 +129,15 @@ export async function renderStudies({browser,open,waitAssets,separate=false,name
       const {y,end}=await captureLater(p,outDir,key,focus);
       pages.push({label,file,...size});
       details.push({label,file:detail,width});
+      const markerY=await focus.evaluate(el=>Math.round(el.getBoundingClientRect().top+scrollY));
+      if (directions && (markerY<height*.75 || y<height*.25))
+        redlines.errors.push(key+': study focus must be below the opening');
       const focusHash=sha(detail);
       if (seenFocus.has(focusHash)) note(key+' and '+seenFocus.get(focusHash)+
         ' show exactly the same focus frame. Check where the choices differ.');
       seenFocus.set(focusHash,key);
       const record={...size,viewport:{width,height},png:join(outDir,file),sha256:sha(file),
-        focus:{y,png:join(outDir,detail),sha256:focusHash}};
+        focus:{y,markerY,png:join(outDir,detail),sha256:focusHash}};
       record.end={png:join(outDir,end),sha256:sha(end)};
       if (directions) {
         record.reducedOpening=reducedOpening;

@@ -76,12 +76,15 @@ const expected = spec ? ['spec-hero','spec-artifact','spec-mobile','spec-mobile-
   ['a','b','c'].flatMap(c=>['concept-'+c,'concept-'+c+'-mobile']);
 const outDir = mkdtempSync(join(boards,pass+'-'));
 const sources=separate ? candidates.map(id=>join(htmlPath,id+'.html')) : [htmlPath];
-const hash = () => {
+const snapshots=new Map(sources.map(path=>[path,readFileSync(path)]));
+function sourceDigest() {
   const sha=createHash('sha256');
-  for(const file of sources)sha.update(readFileSync(file));
+  for(const [path,bytes] of [...snapshots].sort(([a],[b])=>a.localeCompare(b))) {
+    if(!readFileSync(path).equals(bytes)) throw Error('Source changed during capture: '+path);
+    sha.update(JSON.stringify([relative(serveRoot,path),bytes.length])).update(bytes);
+  }
   return sha.digest('hex');
-};
-const sourceHash = hash();
+}
 
 function startServer(targetDir) {
   return new Promise((res, rej) => {
@@ -109,13 +112,26 @@ function startServer(targetDir) {
 const { srv, port } = await startServer(serveRoot);
 const targetUrl = `http://127.0.0.1:${port}/${relUrlPath.split('/').map(encodeURIComponent).join('/')}`;
 
+const errors = [];
 const waitAssets = async (page) => {
-  await page.evaluate(async () => {
+  await page.evaluate(() => Promise.race([
+    new Promise((_,reject)=>setTimeout(()=>reject(Error('Asset readiness timed out')),15000)),
+    (async()=>{
     await Promise.all([...document.fonts].map(font=>font.load()));
     await document.fonts.ready;
     await Promise.all([...document.images].map(img=>{ img.loading='eager'; return img.decode(); }));
+    let last='', stable=0;
+    while(stable<3) {
+      await new Promise(resolve=>requestAnimationFrame(resolve));
+      const key=[document.documentElement.scrollHeight,document.documentElement.scrollWidth].join();
+      stable=key===last ? stable+1 : 0;
+      last=key;
+    }
+    })()
+  ])).catch(error=>{
+    if (errors.length) throw Error(errors.join('\n'),{cause:error});
+    throw error;
   });
-  await page.waitForTimeout(200);
 };
 
 const extractRootTokens = (page) => page.evaluate(() => {
@@ -245,16 +261,33 @@ async function comparison(browser, artboards) {
 let browser;
 try {
   browser = await launch({ headless:true });
-  const errors = [];
   const open = async (mobile, name, motion=false) => {
     const viewport = mobile ? {width:390,height:844} : {width:1440,height:900};
-    const p = await browser.newPage({viewport, isMobile:mobile, hasTouch:mobile, deviceScaleFactor:mobile && !study ? 2 : 1,
+    const p = await browser.newPage({serviceWorkers:"block",viewport, isMobile:mobile, hasTouch:mobile, deviceScaleFactor:mobile && !study ? 2 : 1,
       reducedMotion:!motion && (study || roughs) ? 'reduce' : 'no-preference'});
-    await p.route('**/favicon.ico', route => route.fulfill({status:204}));
+    await p.context().routeWebSocket('**/*',socket=>{
+      errors.push(name+': unexpected WebSocket '+socket.url());
+      socket.close();
+    });
+    await p.context().route('**/*',async route=>{
+      const req=route.request(), url=new URL(req.url());
+      if (url.origin!==new URL(targetUrl).origin || req.method()!=='GET') {
+        errors.push(name+': external or non-read request '+url.href);
+        return route.abort();
+      }
+      if(url.pathname==='/favicon.ico') return route.fulfill({status:204});
+      const file=resolve(serveRoot,'.'+decodeURIComponent(url.pathname));
+      if(!existsSync(file) || relative(realpathSync(serveRoot),realpathSync(file)).startsWith('..') || !statSync(file).isFile()){
+        errors.push(name+': missing or outside root '+url.pathname);
+        return route.abort();
+      }
+      if(!snapshots.has(file)) snapshots.set(file,readFileSync(file));
+      return route.fulfill({path:file,body:snapshots.get(file),...(/\.html$/i.test(file)?{contentType:'text/html; charset=utf-8'}:{})});
+    });
     p.on('pageerror', e => errors.push(name+': '+e.message));
     p.on('console', m => { if (m.type() === 'error') errors.push(name+': '+m.text()); });
     const url=separate ? targetUrl+'/'+(name==='directions'?'a':name[0])+'.html' : targetUrl;
-    await p.goto(url, {waitUntil:'networkidle',timeout:20000});
+    await p.goto(url, {waitUntil:'load',timeout:20000});
     return p;
   };
   const page = await open(false, pass);
@@ -264,7 +297,7 @@ try {
   if (!study && !roughs && (names.length !== expected.length || !expected.every(name=>names.includes(name))))
     throw Error('Expected exactly once: '+expected.join(', ')+'. Found: '+names.join(', '));
   const redlines = {
-    pass, skill:workflow, skillVersion, sourceHash,
+    pass, skill:workflow, skillVersion, sourceHash:sourceDigest(),
     direction: await page.locator('html').getAttribute('data-direction') || 'unknown',
     revision: await page.locator('html').getAttribute('data-revision') || 'unknown',
     source: htmlPath, serveRoot, timestamp:new Date().toISOString(),
@@ -292,9 +325,10 @@ try {
       .map(f=>f.family+' ('+f.weight+')'));
     console.log('Exploration only -> '+png);
   }
-  await page.close();
+  if (!study) await page.close();
 
-  if (study) await renderStudies({browser,open,waitAssets,separate,names,outDir,redlines,directions,heroes,extractBoardMetrics});
+  if (study) await renderStudies({browser,open:(mobile,key,motion)=>
+    key===names[0]+'-d' && !motion ? page : open(mobile,key,motion),waitAssets,separate,names,outDir,redlines,directions,heroes,extractBoardMetrics});
   else if (!roughs) await renderFixedBoards();
 
   async function renderFixedBoards() {
@@ -339,7 +373,7 @@ try {
         const png = join(outDir, name+'.png');
         const bytes = await p.screenshot({path:png});
         const sha256 = createHash('sha256').update(bytes).digest('hex');
-        if (!spec && seen.has(sha256)) errors.push(name+': identical rendering to '+seen.get(sha256));
+        if (seen.has(sha256)) errors.push(name+': identical rendering to '+seen.get(sha256));
         seen.set(sha256,name);
         redlines.artboards[name] = {png,sha256,...metrics};
         console.log('Rendered '+name+' '+metrics.width+'x'+metrics.height+' -> '+png);
@@ -348,7 +382,7 @@ try {
     redlines.loadedFonts = [...fonts];
   }
   // Failed candidates remain as diagnostic frames only. Never present an invalid set.
-  if (hash() !== sourceHash) errors.push('Source changed during capture');
+  redlines.sourceHash=sourceDigest();
   const ids = ['a','b','c'].filter(c=>redlines.artboards['concept-'+c]);
   const conceptPass=!spec && !roughs && (!study || directions || heroes);
   const journeyViews=c=>{
@@ -405,7 +439,7 @@ try {
       }
       // A private, recoverable record of the study markup. Runtime assets
       // belong to the project. Never put source or provenance in critique/.
-      for(const path of sources)writeFileSync(join(outDir,basename(path)+'.txt'),readFileSync(path));
+      for(const path of sources)writeFileSync(join(outDir,basename(path)+'.txt'),snapshots.get(path));
       redlines.laterPairs=[];
       redlines.interfaceProofs=[];
       redlines.journeys=[];

@@ -71,13 +71,13 @@ export function firstScreen(root, { board = false } = {}) {
         warnings.push('Check overlap between “'+a.text+'” and “'+b.text+'”');
     }
   }
-  if (actions.filter(visible).length > 1) warnings.push('Multiple visible primary actions');
+  if (actions.filter(visible).length > 1) issues.push('Multiple visible primary actions');
   if (!action) issues.push('Missing or hidden [data-hero-cta]');
   else {
     const r = action.getBoundingClientRect();
     checkBox(r, action.parentElement, 'Primary action', 1);
     if (r.width < 24 || r.height < 24) warnings.push('Small primary action, aim for 44px per side');
-    if (!board && (!action.matches('a[href],button,summary,input,[role=button]') ||
+    if ((!action.matches('a[href],button,summary,input,[role=button]') ||
         action.matches(':disabled,[aria-disabled=true]'))) issues.push('Mark an enabled control with data-hero-cta');
     if (r.bottom>0 && r.top<innerHeight && ![.5, .25, .75].some(x => action.contains(document.elementFromPoint(r.left + x*r.width, r.top + r.height/2))))
       issues.push('Primary action obstructed or unreachable');
@@ -85,7 +85,7 @@ export function firstScreen(root, { board = false } = {}) {
 
   // A headline + action in one column and a detached visual in the other.
   // Use glyph bounds so a full-width h1 wrapper cannot disguise the split.
-  // This is a geometric veto, never an originality score.
+  // This geometric signal needs human review.
   function detachedVisual() {
     if (innerWidth < 960 || !action || !heading) return null;
     // SVG lettering and images may not expose text ranges.
@@ -126,7 +126,7 @@ export function firstScreen(root, { board = false } = {}) {
   }
 
   const split = detachedVisual();
-  if (split) issues.push('Generic split hero: copy on the '+split.copy+' and detached '+split.visual+
+  if (split) warnings.push('Generic split hero: copy on the '+split.copy+' and detached '+split.visual+
     ' at '+split.box.join(',')+'. Recompose the pair before comparison.');
   return {
     split,

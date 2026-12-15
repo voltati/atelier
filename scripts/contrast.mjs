@@ -6,6 +6,7 @@
 //   node contrast.mjs "#170F12/#FF78B4" "#FFFDF8/#170F12"
 //   node contrast.mjs --pair "oklch(0.22 0.04 12)" "oklch(0.97 0.015 350)" [--json]
 //   node contrast.mjs --css SITE/css/site.css [--json]
+import postcss from 'postcss';
 import { readFileSync } from 'node:fs';
 
 function srgbToLinear(c) {
@@ -48,8 +49,22 @@ export function parseColor(str) {
       throw Error('Translucent color requires a known background: '+s);
     return { r: parseInt(h.slice(0, 2), 16) / 255, g: parseInt(h.slice(2, 4), 16) / 255, b: parseInt(h.slice(4, 6), 16) / 255, inGamut: true };
   }
-  const rgb = s.match(/^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/i);
-  if (rgb) return { r: +rgb[1] / 255, g: +rgb[2] / 255, b: +rgb[3] / 255, inGamut: true };
+  const rgb = s.match(/^rgba?\(([^()]*)\)$/i);
+  if (rgb) {
+    const parts=rgb[1].trim();
+    const [channels,alpha,...extra]=parts.split('/');
+    const values=parts.includes(',') ? parts.split(',').map(x=>x.trim()) : channels.trim().split(/\s+/);
+    if (!parts.includes(',')) {
+      if(values.length!==3) throw Error('Invalid RGB: '+s);
+      if(alpha!==undefined) values.push(alpha.trim());
+    }
+    if (extra.length || ![3,4].includes(values.length) || !values.every(x=>/^[+-]?(?:\d*\.)?\d+%?$/.test(x) && Number.isFinite(parseFloat(x))))
+      throw Error('Invalid RGB: '+s);
+    const [r,g,b,a=1]=values.map((v,i)=>parseFloat(v)/(v.endsWith('%')?100:i===3?1:255));
+    if (a!==1) throw Error('Translucent color requires a known background: '+s);
+    const clamp=v=>Math.max(0,Math.min(1,v));
+    return {r:clamp(r),g:clamp(g),b:clamp(b),inGamut:[r,g,b].every(v=>v>=0 && v<=1)};
+  }
   const ok = s.match(/^oklch\(\s*([\d.]+%?)\s+([\d.]+)\s+([\d.]+)(?:deg)?\s*\)$/i);
   if (ok) {
     const L = ok[1].endsWith('%') ? parseFloat(ok[1]) / 100 : parseFloat(ok[1]);
@@ -77,6 +92,8 @@ function badge(r) {
 }
 
 const argv = process.argv.slice(2);
+// --check makes non-AA pairs, missing tokens and gamut errors fatal.
+const check=argv.includes('--check');
 const asJson = argv.includes('--json');
 
 if (argv.includes('--pair')) {
@@ -87,6 +104,7 @@ if (argv.includes('--pair')) {
   const fg = parseColor(fgRaw);
   const bg = parseColor(bgRaw);
   const ratio = contrastRatio(fg, bg);
+  if (check && (ratio<4.5 || !fg.inGamut || !bg.inGamut)) process.exitCode=1;
   const out = {
     fg: fgRaw, fgHex: toHex(fg), fgInGamut: fg.inGamut,
     bg: bgRaw, bgHex: toHex(bg), bgInGamut: bg.inGamut,
@@ -101,19 +119,27 @@ if (argv.includes('--pair')) {
   if (!file) { console.error('usage: contrast.mjs --css <site.css> [--json]'); process.exit(1); }
   const files = argv.flatMap((x,i)=>x==='--css' ? [argv[i+1]] : []);
   const base = {}, scopes = new Map(), missing = [];
+  const roots = new Map();
   for (const path of files) {
-    const css = readFileSync(path,'utf8').replace(/\/\*[\s\S]*?\*\//g,'');
-    const stack = [];
-    for (const [,chunk,delimiter] of css.matchAll(/([^{}]*)([{}])/g)) {
-      if (delimiter === '{') { stack.push(chunk.trim()); continue; }
-      const scope = stack.join(' ');
-      stack.pop();
-      const defs = Object.fromEntries([...chunk.matchAll(/(--[\w-]+)\s*:\s*([^;}]+)/g)].map(m=>[m[1],m[2].trim()]));
-      if (!Object.keys(defs).length) continue;
-      if (/^(:root|html|body)$/.test(scope)) Object.assign(base,defs);
-      else scopes.set(scope,{...scopes.get(scope), ...defs});
-    }
+    const css=postcss.parse(readFileSync(path,'utf8'),{from:path});
+    css.walkRules(rule=>{
+      const conditions=[];
+      for(let node=rule.parent;node && node.type!=='root';node=node.parent)
+        conditions.unshift(node.selector || '@'+node.name+' '+node.params);
+      for(const selector of rule.selectors) {
+        const scope=[...conditions,selector].join(' ');
+        const store=/^(:root|html)$/.test(scope) ? roots : scopes;
+        const defs=store.get(scope) ?? {};
+        for(const decl of rule.nodes) {
+          if(decl.type==='decl' && decl.prop.startsWith('--')) defs[decl.prop]=decl.value;
+        }
+        if(Object.keys(defs).length) store.set(scope,defs);
+      }
+    });
   }
+  Object.assign(base,roots.get('html'),roots.get(':root'));
+  if (argv.includes('--require-root')) for (const key of ['--ink','--ground'])
+    if (!(key in base)) missing.push('Missing root '+key);
   const result = {file,files,tokens:[],pairs:[],outOfGamut:[],coreFails:[],missing};
   for (const [scope,overrides] of [['base',{}],...scopes]) {
   const rawDefs = {...base,...overrides};
@@ -121,28 +147,21 @@ if (argv.includes('--pair')) {
     if (seen.has(name) || !(name in rawDefs)) return null;
     seen.add(name);
     const val = rawDefs[name];
-    const vm = val.match(/^var\(\s*(--[a-z0-9-]+)\s*(?:,[^)]+)?\)$/i);
-    if (vm) return resolveVal(vm[1], seen);
-    return val;
+    function resolveExpression(value) {
+      const match=value.trim().match(/^var\(\s*(--[\w-]+)\s*(?:,\s*(.+))?\)$/i);
+      if (!match) return value.trim();
+      return resolveVal(match[1],new Set(seen)) ?? (match[2]?resolveExpression(match[2]):null);
+    }
+    return resolveExpression(val);
   };
   const vars = {};
   for (const name of Object.keys(rawDefs)) {
     const val = resolveVal(name);
     if (!val) continue;
-    if (/^(#|rgb\(|oklch\()/i.test(val) && !val.includes('/')) {
-      try {
-        const parsed = parseColor(val);
-        vars[name] = { raw: rawDefs[name], resolved: val, hex: toHex(parsed), parsed, lum: luminance(parsed) };
-      } catch { /* ignore unsupported */ }
-    } else if (/^rgba\(/i.test(val)) {
-      const a = val.match(/,\s*([\d.]+)\s*\)$/);
-      if (a && parseFloat(a[1]) >= 0.99) {
-        try {
-          const parsed = parseColor(val);
-          vars[name] = { raw: rawDefs[name], resolved: val, hex: toHex(parsed), parsed, lum: luminance(parsed) };
-        } catch { /* ignore unsupported */ }
-      }
-    }
+    try {
+      const parsed=parseColor(val);
+      vars[name]={raw:rawDefs[name],resolved:val,hex:toHex(parsed),parsed,lum:luminance(parsed)};
+    } catch { /* Semantic tokens are reported below. */ }
   }
   const fgPat = /(?:^|-)(ink|fg|text|muted|error|success|warning|gold|accent|testo|inchiostro)(?:-|$)/i;
   const bgPat = /(?:^|-)(ground|bg|surface|paper|card|paint|band|door|blush|pink|yellow|mint|lilac|cream|dark|deep|accent|sfondo|carta|fondo)(?:-|$)/i;
@@ -198,6 +217,7 @@ if (argv.includes('--pair')) {
   for (const key of ['coreFails','outOfGamut']) result[key].push(...(key==='coreFails'?coreFails:outOfGamut).map(msg=>scope+' '+msg));
   }
   if (!result.pairs.length) missing.push('No color pairs covered');
+  if (check && (missing.length || result.coreFails.length || result.outOfGamut.length)) process.exitCode=1;
   if (asJson) console.log(JSON.stringify(result,null,2));
   else {
     for (const p of result.pairs) console.log(p.scope,p.fg,p.bg,p.ratio,p.verdict);
@@ -216,6 +236,7 @@ if (argv.includes('--pair')) {
     const a = p.slice(0, slash).trim();
     const b = p.slice(slash + 1).trim();
     const r = contrastRatio(parseColor(a), parseColor(b));
+    if (check && r<4.5) process.exitCode=1;
     const v = badge(r);
     results.push({ fg: a, bg: b, ratio: +r.toFixed(2), verdict: v });
     if (!asJson) console.log(`${a} on ${b}: ${r.toFixed(2)} ${v}`);

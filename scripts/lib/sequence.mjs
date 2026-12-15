@@ -1,6 +1,6 @@
 // Separate the reading experience from the flat, reduced-motion layout.
 // All measurements describe frames to inspect. None is a score for design.
-import { readFileSync } from 'node:fs';
+import { statSync } from 'node:fs';
 import { join } from 'node:path';
 import { interfaceDetails, editPrompts } from './interface-details.mjs';
 
@@ -13,7 +13,19 @@ export function stops(height, screen, limit = 24) {
 
 async function go(page, y, delay) {
   await page.evaluate(top => scrollTo({left:0, top, behavior:'instant'}), y);
-  await page.waitForTimeout(delay);
+  if (delay<500 || process.env.ATELIER_CONSERVATIVE_SCROLL==='1') await page.waitForTimeout(delay);
+  else await page.evaluate(async limit=>{
+    const start=performance.now();
+    let stable=0,last='';
+    while(performance.now()-start<limit){
+      await new Promise(resolve=>requestAnimationFrame(resolve));
+      const key=[scrollY,document.documentElement.scrollHeight,document.fonts.status].join();
+      const moving=document.getAnimations().some(a=>a.playState==='running' && a.effect?.getTiming().iterations!==Infinity);
+      stable=!moving && last===key ? stable+1 : 0;
+      if(stable>=4 && performance.now()-start>=360) break;
+      last=key;
+    }
+  },delay);
   // Wait for the browser to paint, including scroll handlers scheduled with rAF.
   await page.evaluate(() => new Promise(resolve =>
     requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
@@ -42,15 +54,26 @@ export async function overview(page, path) {
 }
 
 // Render only captured pixels and plain labels on a separate, local blank page.
+// Only idle proof pages are shared. Concurrent sheets use separate contexts.
+const idleProof = new WeakMap();
+
 // Same CSS scale for the paired page strips so lengths and proportions survive.
 export async function sheet(browser, dir, file, rows, columns, scale, continuations = false, inspect) {
-  const items = rows.map(row => {
+  const items = rows.map((row,index) => {
     const mime = row.file.endsWith('.jpg') ? 'jpeg' : 'png';
     return { label:row.label, mono:!!row.mono, fold:row.viewportHeight, width:Math.max(1,Math.round(row.width * scale)),
-      src:'data:image/' + mime + ';base64,' + readFileSync(join(dir,row.file)).toString('base64') };
+      src:'https://evidence.invalid/'+encodeURIComponent(join(dir,row.file))+'?v='+statSync(join(dir,row.file),{bigint:true}).mtimeNs+'.'+mime };
   });
-  const page = await browser.newPage({viewport:{width:1600,height:1000}});
+  const idle=idleProof.get(browser);
+  idleProof.delete(browser);
+  const page = idle || await browser.newPage({viewport:{width:1600,height:1000}});
   try {
+    await page.route('**/*',route=>{
+      if(route.request().url()==='https://evidence.invalid/') return route.fulfill({contentType:'text/html',body:'<!doctype html>'});
+      const i=items.findIndex(row=>row.src===route.request().url());
+      return i<0 ? route.abort() : route.fulfill({path:join(dir,rows[i].file)});
+    });
+    if (!idle) await page.goto('https://evidence.invalid/');
     await page.setContent(`<!doctype html><style>
       html,body{margin:0}main{display:inline-grid;padding:16px;gap:12px;background:#ececeb;color:#353535}
       figure{margin:0;align-self:start;overflow:hidden}figcaption{position:relative;z-index:1;font:500 13px/1.3 system-ui;font-variant-numeric:tabular-nums;margin:0 0 7px}
@@ -60,17 +83,22 @@ export async function sheet(browser, dir, file, rows, columns, scale, continuati
       const root=document.querySelector('main');
       root.style.gridTemplateColumns='repeat('+columns+',max-content)';
       await Promise.all(items.map(async item => {
-        const image=new Image(), box=document.createElement('figure'), title=document.createElement('figcaption');
+        const cache=window.proofImages ??= new Map();
+        const image=cache.get(item.src)?.cloneNode() || new Image(), box=document.createElement('figure'), title=document.createElement('figcaption');
         title.textContent=item.label;
         image.src=item.src;
         image.width=item.width;
-        if (item.mono) image.style.filter='grayscale(1)';
+        image.style.cssText=item.mono?'filter:grayscale(1)':'';
         const crop=document.createElement('div');
         crop.style.overflow='hidden';
         crop.append(image);
         box.append(title,crop);
         root.append(box);
         await image.decode();
+        if (image.naturalWidth*image.naturalHeight<=4000000) {
+          cache.set(item.src,image.cloneNode());
+          if(cache.size>8) cache.delete(cache.keys().next().value);
+        }
       }));
     }, {items,columns});
     const main=page.locator('main');
@@ -88,7 +116,14 @@ export async function sheet(browser, dir, file, rows, columns, scale, continuati
       await main.screenshot({path:join(dir,'continuations.png')});
     }
     if (inspect) return await page.evaluate(inspect);
-  } finally { await page.close(); }
+  } finally {
+    await page.unrouteAll({behavior:'wait'});
+    if (idleProof.has(browser)) await page.close();
+    else {
+      await page.evaluate(()=>document.body.replaceChildren());
+      idleProof.set(browser,page);
+    }
+  }
 }
 
 export async function pairedSheet(browser, dir, rows) {
@@ -128,7 +163,7 @@ function inspectRoute() {
   const cta = [...document.querySelectorAll('[data-hero-cta]')].find(el=>el.getClientRects().length);
   const flow = document.querySelector('[data-artifact],[data-qa-flow]');
   const target = cta?.getAttribute('data-open-dialog') || cta?.getAttribute('href');
-  const destination = target?.startsWith('#') && document.getElementById(target.slice(1));
+  const destination = target?.startsWith('#') && document.getElementById(window.__qaFragment?.(target) ?? target.slice(1));
   const distinct = Boolean(flow && destination && !flow.contains(cta) &&
     !flow.contains(destination) && !destination.contains(flow));
   const sections=[...document.querySelectorAll('main > section, main > article, body > footer')].map(el=>{
@@ -148,11 +183,10 @@ export async function sequence(page, dir, prefix) {
   const observed=new Set();
   for (const [i,y] of plan.entries()) {
     await go(page,y,i ? 680 : 100);
-    const frame=await page.evaluate(inspectFrame);
+    const [frame,details]=await page.evaluate('(()=>{const frame=('+inspectFrame.toString()+')();try{return [frame,('+interfaceDetails.toString()+')()]}catch{return [frame,null]}})()');
     const number=String(i+1).padStart(2,'0');
     const file=prefix+'-view-'+number+'.jpg';
     await page.screenshot({path:join(dir,file),quality:92,scale:'css'});
-    const details=await page.evaluate(interfaceDetails).catch(()=>null);
     frames.push({file,...frame,details});
     for (const crop of frame.crops) {
       if (observed.has(crop.image)) continue;

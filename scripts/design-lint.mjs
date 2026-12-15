@@ -2,7 +2,7 @@
 // Static design-engineering & accessibility linter for Atelier static websites.
 // Usage: node design-lint.mjs --dir <siteDir> [--json]
 import { qa } from './lib/limits.mjs';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 const argv = process.argv.slice(2);
@@ -16,20 +16,11 @@ function read(rel) {
   return existsSync(p) ? readFileSync(p, 'utf8') : '';
 }
 
-function readAll(subdir, ext) {
-  const d = join(siteDir, subdir);
-  if (!existsSync(d)) return '';
-  return readdirSync(d)
-    .filter((f) => f.endsWith(ext))
-    .sort()
-    .map((f) => readFileSync(join(d, f), 'utf8'))
-    .join('\n');
-}
-
 const html = read('index.html');
 const html404 = read('404.html');
-const css = readAll('css', '.css');
-const js = readAll('js', '.js');
+import {elements,styles,activeCSS,scripts} from './lib/source.mjs';
+const css = styles(siteDir).map(file=>activeCSS(readFileSync(file,'utf8'))).join('\n');
+const js = scripts(siteDir);
 
 const fails = [];
 const warns = [];
@@ -61,7 +52,8 @@ if (html404) {
 
 // Project & foundation files
 for (const reqDoc of qa.advisoryFiles) {
-  check(existsSync(join(siteDir, reqDoc)), `${reqDoc} present`, true);
+  if (siteDir.endsWith('/dist') && reqDoc.endsWith('.md')) continue;
+  check(existsSync(join(siteDir, reqDoc)), `${reqDoc} missing`, true);
 }
 
 // SEO & metadata hygiene + ban third-party Google Maps iframes (400KB+ & cookies)
@@ -85,61 +77,37 @@ const visibleText = visibleHtml.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 check(!/<[^>]*class=["'][^"']*\bmbar\b[^"']*["'][^>]*aria-hidden=["']true["']/i.test(visibleHtml), 'Visible .mbar action bar must not carry aria-hidden="true"');
 // Form control labels. Match attribute names separately so data-id and
 // quoted text cannot stand in for an id. Compare literal, case-sensitive IDs.
-const labelTargets = new Set();
-const controls = [];
-let wrappingLabel;
-const formTags = /<(\/?label|input|textarea|select)(?=\s|>)(?:[^"'>]|"[^"]*"|'[^']*')*>/gi;
-for (const [tag, name] of visibleHtml.replace(/<!--[\s\S]*?-->/g, '').matchAll(formTags)) {
-  const type = name.toLowerCase();
-  if (type === '/label') { wrappingLabel = undefined; continue; }
-  const attributes = new Map();
-  for (const [, key, double, single, plain] of tag.matchAll(/\s+([^\s"'<>/=]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/g)) {
-    attributes.set(key.toLowerCase(), double ?? single ?? plain);
+const nodes=elements(html);
+const attr=(n,key)=>n?.attrs?.find(a=>a.name===key)?.value;
+function content(n) {
+  if (!n || attr(n,'aria-hidden')==='true' || ['script','style','select','textarea'].includes(n.tagName)) return '';
+  return n.value || attr(n,'alt') || (n.childNodes||[]).map(content).join('').trim();
+}
+const named=n=>attr(n,'aria-label')?.trim() || attr(n,'title')?.trim() ||
+  attr(n,'aria-labelledby')?.trim().split(/\s+/).some(id=>id && content(nodes.find(el=>attr(el,'id')===id)));
+for (const n of nodes) {
+  const id=attr(n,'id');
+  if (['input','select','textarea'].includes(n.tagName) && !/^(hidden|submit|reset)$/i.test(attr(n,'type'))) {
+    let label=nodes.find(el=>el.tagName==='label' && id && attr(el,'for')===id);
+    for(let parent=n.parentNode;parent;parent=parent.parentNode)
+      if(parent.tagName==='label' && attr(parent,'for')===undefined) label=parent;
+    check(named(n)||content(label), 'Form control '+(id?'#'+id:n.tagName)+' lacks an accessible label');
   }
-  if (type === 'label') {
-    wrappingLabel = attributes;
-    if (attributes.get('for')) labelTargets.add(attributes.get('for'));
-    continue;
-  }
-  if (type === 'input' && /^(hidden|radio|checkbox|submit|button)$/i.test(attributes.get('type'))) continue;
-  if (attributes.get('aria-label')?.trim() || attributes.get('aria-labelledby')?.trim()) continue;
-  const id = attributes.get('id');
-  const wrapped = wrappingLabel && !wrappingLabel.has('for');
-  controls.push({ tag, id, wrapped });
+  if(n.tagName==='button') check(named(n)||content(n),'Button lacks an accessible name');
+  if(n.tagName==='a') check(attr(n,'aria-pressed')===undefined,'Anchor uses aria-pressed');
+  if(n.tagName==='img') check(['width','height'].every(k=>/^\d+$/.test(attr(n,k)) && +attr(n,k)>0),
+    'Image missing explicit width/height attributes',true);
 }
-for (const { tag, id, wrapped } of controls) {
-  check(labelTargets.has(id) || wrapped, `Form control ${id ? `#${id}` : tag.slice(0, 48)} lacks an explicit <label> or aria-label`);
-}
-
-// Semantic button / ARIA guards (catches critical axe aria-allowed-attr and nameless buttons statically)
-const badAnchorAria = visibleHtml.match(/<a\b[^>]*\baria-pressed=/gi) || [];
-check(badAnchorAria.length === 0, `${badAnchorAria.length} <a> tag(s) use aria-pressed (causes critical axe aria-allowed-attr — use <button type="button" aria-pressed> instead)`);
-
-const buttonRe = /<button\b([^>]*)>([\s\S]*?)<\/button>/gi;
-const namelessButtons = [];
-for (const m of visibleHtml.matchAll(buttonRe)) {
-  const attrs = m[1] || '';
-  const inner = m[2] || '';
-  if (/\baria-label(?:ledby)?=/i.test(attrs) || /\btitle=/i.test(attrs)) continue;
-  const innerText = inner.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-  const imgAlt = /<img\b[^>]*\balt=["'][^"']+["']/i.test(inner);
-  if (!innerText && !imgAlt) namelessButtons.push(m[0].slice(0, 60));
-}
-check(namelessButtons.length === 0, `${namelessButtons.length} <button> element(s) lack an accessible name (add text or aria-label)`);
-
-// Images have explicit width/height for CLS
-const imgs = visibleHtml.match(/<img\b[^>]*>/gi) || [];
-const missingDims = imgs.filter((t) => !(/\bwidth=/i.test(t) && /\bheight=/i.test(t)));
-check(missingDims.length === 0, `${missingDims.length} <img> tag(s) missing explicit width/height attributes`, true);
 
 // CSS modern engineering rules
+check(!!css,'Missing active stylesheet');
 if (css) {
   check(!/\btransition\s*:\s*all\b/i.test(css), 'No "transition: all" in CSS');
   check(!/\bease-in\b(?!-out)/i.test(css), 'No bare "ease-in" curve in CSS (use ease-out or ease-in-out)');
   check(!/\bscale\(\s*0(?:\s*,\s*0)?\s*\)/i.test(css), 'No scale(0) animation start in CSS (start >= 0.9)');
   check(!/\*\s*\{[^}]*transition-duration\s*:\s*\.0?1ms\s*!important/is.test(css), 'Avoid blunt * { transition-duration: 0.01ms !important }');
   check(/:focus-visible\b/.test(css), 'CSS defines :focus-visible styling');
-  check(/prefers-reduced-motion/.test(html + css + js), 'Respects prefers-reduced-motion');
+  check(/@media[^{]*prefers-reduced-motion\s*:\s*reduce/i.test(css), 'Respects prefers-reduced-motion');
 
   check(/@media\s*\(hover:\s*hover\)\s*and\s*\(pointer:\s*fine\)/.test(css), 'Hover styles guarded with @media (hover: hover) and (pointer: fine)', true);
   check(/:active\b[^{]*\{[^}]*\b(?:transform|translate|scale|color|background(?:-color)?|opacity|box-shadow|border(?:-color)?|filter)\s*:/i.test(css),

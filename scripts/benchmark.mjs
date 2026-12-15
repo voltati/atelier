@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Trusted local prototype folders. Serve only blind/, never the answer key.
 import { randomInt } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { lstatSync, mkdtempSync, renameSync, rmSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { skillVersion } from './lib/version.mjs';
@@ -18,17 +18,34 @@ export function prepare(root,baseline='1.3.2'){
     const entry=join(root,version,name,'site','index.html');
     if(!existsSync(entry)) throw Error('Missing prototype '+entry);
   }
-  mkdirSync(blind);
+  const answer=join(root,'key.json');
+  if (existsSync(answer) || existsSync(blind)) throw Error('Existing key or blind tree. Use a fresh run.');
+  const stage=mkdtempSync(join(root,'.prepare-'));
+  const pending=join(stage,'blind');
+  try {
+  mkdirSync(pending);
   for(const name of cases){
     const candidate=randomInt(2)?'A':'B';
     key.assignments[name]=candidate;
     for(const side of ['A','B']){
       const src=join(root,candidate===side?'new':'old',name,'site');
-      cpSync(src,join(blind,name,side),{recursive:true,filter:f=>!/(?:^|[/\\])(?:_work|\.git|\.qa|node_modules)$/.test(f)});
+      cpSync(src,join(pending,name,side),{recursive:true,filter:f=>{
+        const stat=lstatSync(f);
+        if(stat.isSymbolicLink()) throw Error('Symlink in prototype '+f);
+        if(stat.isDirectory()) return !/(?:^|[/\\])(?:[._][^/\\]*|node_modules|captures|boards)$/.test(f);
+        if(!/\.(?:html?|css|m?js|webmanifest|woff2?|ttf|otf|svg|png|jpe?g|avif|gif|webp|ico|mp[34]|webm|wav|json)$/i.test(f) ||
+           /(?:^|[/\\])(?:package(?:-lock)?|tsconfig|redlines)\.json$/i.test(f)) return false;
+        if(/\.(?:html?|css|m?js|json)$/i.test(f) && /\b(?:atelier[- ]?v?\d+\.\d+|baseline revision|candidate revision)\b/i.test(readFileSync(f,'utf8')))
+          throw Error('Revision hint in '+f);
+        return true;
+      }});
     }
   }
-  save(join(root,'key.json'),key);
-  save(join(blind,'ballot.json'),Object.fromEntries(cases.map(name=>[name,Object.fromEntries(axes.map(axis=>[axis,null]))])));
+  save(join(pending,'ballot.json'),Object.fromEntries(cases.map(name=>[name,Object.fromEntries(axes.map(axis=>[axis,null]))])));
+  save(answer,key);
+  try { renameSync(pending,blind); }
+  catch(error) { rmSync(answer); throw error; }
+  } finally { rmSync(stage,{recursive:true,force:true}); }
 }
 
 export function score(key,votes){

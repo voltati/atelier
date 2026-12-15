@@ -23,7 +23,7 @@ try {
   <section id="recordings" data-study-focus><h2>Harbour</h2><p>Rope on a winch. Pier 4.</p></section>
   </main><footer>Archive</footer></body></html>`;
   write('index.html',page);
-  write('404.html',page.replace('Field recordings','Page missing'));
+  write('404.html',page.replace('Field recordings','Page missing').replace('css/site.css','/css/site.css'));
   write('css/site.css',`:root{--ground:#fff;--ink:#121212}
   body{margin:0;background:var(--ground);color:var(--ink);font:18px/1.5 sans-serif}
   section,footer{padding:7vw}section{min-height:75svh}h1{font-size:clamp(2rem,8vw,9rem);line-height:1}

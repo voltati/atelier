@@ -30,7 +30,12 @@ def css(text):
             value = token.group(kind).strip()
             if value.startswith(("'", '"')):
                 value = value[1:-1]
-            refs.append(re.sub(r'\\([ ()"\'])', r'\1', value))
+            def unescape(match):
+                if not match[1]:
+                    return match[2]
+                n = int(match[1], 16)
+                return chr(n) if 0 < n <= 0x10ffff else '\ufffd'
+            refs.append(re.sub(r'\\(?:([0-9a-fA-F]{1,6})\s?|(.))', unescape, value))
 
 
 def srcset(value):
@@ -48,8 +53,12 @@ def srcset(value):
 
 class Resources(HTMLParser):
     def handle_starttag(self, tag, attrs):
-        global canonical
+        global canonical, base, robots
         attributes = dict(attrs)
+        if tag == 'script':
+            self.javascript = (attributes.get('type') or '').lower() in ('','module','text/javascript','application/javascript')
+        if tag == 'meta' and (attributes.get('name') or '').lower() in ('robots','bingbot','googlebot'):
+            robots.append(attributes.get('content') or '')
         for key, value in attrs:
             if not value:
                 continue
@@ -63,25 +72,35 @@ class Resources(HTMLParser):
                 optional.append(value)
             elif key == 'href':
                 rel = (attributes.get('rel') or '').lower().split()
-                if tag == 'link' and 'canonical' in rel:
+                if tag == 'base':
+                    if base is None:
+                        base = value
+                elif tag == 'link' and set(rel).intersection(('preconnect','dns-prefetch')):
+                    continue
+                elif tag == 'link' and 'canonical' in rel:
                     canonical = value
                 elif tag in ('link', 'image', 'use') or re.search(r'\.[a-z0-9]{1,12}(?:[?#]|$)', value, re.I):
                     refs.append(value)
-            elif key == 'content' and (attributes.get('property') or attributes.get('name')) in ('og:image', 'twitter:image'):
+            elif key == 'content' and (attributes.get('property') or attributes.get('name')) in ('og:image', 'twitter:image', 'og:image:url', 'og:image:secure_url', 'twitter:image:src'):
                 refs.append(value)
 
     def handle_data(self, data):
         if self.lasttag == 'style' and self.cdata_elem:
             css(data)
-        elif self.lasttag == 'script' and self.cdata_elem:
+        elif self.lasttag == 'script' and self.cdata_elem and self.javascript:
             scripts.append(data)
 
 
-body = sys.stdin.buffer.read().decode('utf-8')
-if sys.argv[1] == 'css':
-    css(body)
-else:
-    parser = Resources()
-    parser.feed(body)
-    parser.close()
-print(json.dumps(dict(refs=refs, scripts=scripts, optional=optional, canonical=canonical)))
+result = {}
+for path, body in json.load(sys.stdin).items():
+    refs, scripts, optional, robots = [], [], [], []
+    canonical = base = None
+    if path.lower().endswith('.css'):
+        css(body)
+    else:
+        parser = Resources()
+        parser.feed(body)
+        parser.close()
+    result[path] = dict(refs=refs, scripts=scripts, optional=optional,
+                        canonical=canonical, base=base, robots=robots)
+print(json.dumps(result))

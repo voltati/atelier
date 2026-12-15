@@ -24,6 +24,13 @@ export async function compareOpening(browser, from, runDir, warnings=[], metrics
   if (!earlier) throw Error('Use a numbered critique folder, a spec run or a prior QA evidence folder.');
   const out=join(runDir,'opening-review');
   const picked=selection(from);
+  if (/\/critique\/\d+\/?$/.test(from) && !picked) throw Error('Missing or invalid critique key');
+  const manifest=join(from,earlier===live?'manifest.json':'redlines.json');
+  if (earlier!==accepted[0] && existsSync(manifest)) {
+    const run=JSON.parse(readFileSync(manifest,'utf8'));
+    if (earlier===live ? run.passed!==true : run.pass!=='spec-board' || run.errors?.length)
+      throw Error('Invalid or failed reference run');
+  } else if(!picked) warnings.push('Legacy image-only reference. Provenance unverified.');
   if(picked && !picked.run.openingMode)warnings.push('Legacy study openings may use reduced motion. Check the motion setting before judging changes.');
   if(picked?.initial)warnings.push('A later study was selected. Compare the first version of '+picked.id+' beside the reference and live page in opening-review/. Verify the same premise survived.');
   const pairs=[];

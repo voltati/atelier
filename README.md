@@ -2,6 +2,15 @@
 
 **Atelier 2.0.0** designs and builds responsive websites, including redesigns in an existing codebase. Invoke it with `$atelier`.
 
+## Audit fixes after 2.0.0
+
+- **Browser QA** checks each visible flow, keyboard reachability, mobile accessibility, link destinations and the result of reversing an interaction. QA blocks form submissions and write requests. Reference capture leaves consent prompts untouched.
+- **Static publishing** follows browser modules, resolves assets relative to their documents and checks manifest and social images. Preview builds rewrite production URLs. Rebuilding a folder also refreshes its existing publisher-owned ZIP.
+- **Visual review** checks that scroll motion is visible and reversible. Boards reject duplicate panels and changes to shared assets during capture. Split layouts and heavy scrims prompt review. Clipping and inaccessible controls still fail.
+- **Engine and assets** separate Copy from form submission, preserve nested hover labels and handle native dialogs. Font downloads share bytes across matching URLs. Image tools preserve WebP transparency, respect EXIF orientation and paginate large batches.
+
+Run `npm ci` after updating to install the new parsers and PNG reader. The [verification report](audit/verification.md) maps all [96 findings](AUDIT.md) to checks, records local resource measurements and gives commands for running the checks one at a time.
+
 ## What changed in 2.0.0
 
 The [workflow](SKILL.md) starts with the visitor's decision. Compare three working journeys at equal fidelity in `_work/directions/{a,b,c}.html`. Use the numbered phone and desktop sheets, repair the strongest overlooked idea and inspect the controls and type with the artwork covered. Commission original assets after selection. Prototype the most difficult passage before expanding the build.
@@ -38,10 +47,15 @@ git clone https://github.com/voltati/atelier.git .agents/skills/atelier
 cd .agents/skills/atelier
 npm ci
 npm run browser
+python3 -m pip install -r requirements.txt
 npm test
 ```
 
 Use Node 22+ and Python 3. If Chromium is already installed, set `CHROME` to its executable and skip `npm run browser`. Photo utilities need `python3 -m pip install -r requirements.txt` in a virtual environment. Packaging uses `flock` on Linux or WSL. Run `npm run smoke` for a temporary full site and draft package check.
+
+Run `npm run test:fast` for browser-free tests, including the Pillow utilities. Run `npm test` for the complete suite.
+
+To review disk usage, run `node scripts/retention.mjs SITE`. Add `--apply` to remove eligible failed and superseded QA runs. Create an empty `.pin` file in a run or its evidence folder to retain it. Latest results, unmarked older runs and board originals are preserved.
 
 ## See a concept critique
 

@@ -9,10 +9,16 @@
   "scripts": {
     "browser": "playwright install chromium",
     "test": "node --test scripts/*.test.mjs",
-    "smoke": "node scripts/smoke.mjs"
+    "smoke": "node scripts/smoke.mjs",
+    "test:fast": "node --test scripts/fast.test.mjs scripts/impeccable.test.mjs scripts/ledger.test.mjs scripts/publish.test.mjs"
   },
   "dependencies": {
+    "acorn": "^8.19.2",
+    "acorn-walk": "^8.3.5",
     "axe-core": "4.14.1",
-    "playwright": "1.66.0"
+    "parse5": "^8.1.1",
+    "playwright": "1.66.0",
+    "pngjs": "^7.0.0",
+    "postcss": "^8.5.35"
   }
 }
