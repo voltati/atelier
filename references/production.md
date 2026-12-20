@@ -26,7 +26,7 @@ Save the best proof’s `live` or `rival` folder unchanged. If a direction wins 
 
 Give the most interesting state **after a choice** the same craft. Make a detail from the opening do a second job. A visitor who skips ahead should still feel they landed somewhere exceptional. Put the practical advice that resolves a doubt beside the decision. Carry it through to the ending. Inspect real labels, numeral pairs, margins and the last line.
 
-**Give movement a reason.** On substantial sites invent one reversible transformation that reveals how the subject works. Change the thing itself when someone acts. A new number, hover or fade rarely tells the whole story. Keep targets still and the answer immediate. Prototype the hardest [scroll move](scroll-choreography.md) before finishing assets. At halfway, what can you see that neither endpoint shows? Scrub backwards, pause and tap. Preserve native scroll and a complete immediate reduced-motion layout. Honour quiet briefs.
+**Give movement a reason.** On substantial sites invent one reversible transformation that reveals how the subject works. Change the thing itself when someone acts. A new number, hover or fade rarely tells the whole story. Keep targets still and the answer immediate. If the change depends on scrolling, prototype the hardest [scroll move](scroll-choreography.md) before finishing assets. At halfway, what can you see that neither endpoint shows? Scrub backwards, pause and tap. Preserve native scroll and a complete immediate reduced-motion layout. Honour quiet briefs.
 
 **Use the space around the subject.** Where scale, warmth or material matter, give the eye a physical reference. Check where the weight sits and what receives the shadow, with the light both on and off. For comparison, keep a recognisable part of the subject in view while its neighbour arrives at the same scale. In a restrained experience let the content set the pace. Put the invitation or instruction where the visitor can see it without opening every entry.
 
@@ -46,6 +46,6 @@ Repeat the glance and close review against the original. Use `compare.html` to s
 
 ## Finish
 
-Run the project's tests and production build. For delivery beyond a draft use [full QA and packaging](tooling-contract.md#qa-and-delivery). Run `node "$A/scripts/studio-qa.mjs" --dir "$S"` with applicable `--url`, `--require-scene` and `--against` options. For standalone delivery run `publish.mjs` locally and repeat QA with `--build`. Never submit or publish externally without permission.
+Run the project's tests and production build. For delivery beyond a draft use [full QA and packaging](tooling-contract.md#qa-and-delivery). Run `node "$A/scripts/studio-qa.mjs" --dir "$S"` with `--url` for a running app and `--require-scene` for required scroll scenes. Studio `--against` takes a numbered board critique, spec run or previous QA evidence. Keep the lettered study or proof frames for the draft comparison above. For standalone delivery run `publish.mjs` locally and repeat QA with `--build`. Never submit or publish externally without permission.
 
 Judge the [whole experience](blind-jury-rubric.md) separately from technical checks. Seek independent review when authorised. Label self-review. Deliver the work, key evidence and anything unverified.

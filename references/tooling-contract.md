@@ -2,7 +2,7 @@
 
 Start from [the workflow](../SKILL.md). Use this reference for an individual command or troubleshooting. Node 22+, Python 3 and Chromium are required. In the skill folder run `npm ci` once. Set `CHROME` to an installed executable or run `npm run browser`. Photo scripts also need Pillow from `requirements.txt`. Packaging uses util-linux `flock` on Linux or WSL.
 
-Set `A` to the skill folder, `T="$A/scripts"` and `S` to the project. Run on trusted local work with test data.
+Set `A` to the absolute path of the skill folder, `T="$A/scripts"` and `S` to the project. Run on trusted local work with test data.
 
 ## Compare working studies
 
@@ -19,7 +19,7 @@ Set `RUN` to the new study set printed by the command. Keep it private and outsi
 
 1. Give a reviewer **only** `$RUN/blind/`. Look at `glance.png`, then the individual frames. Record immediate pull and what deserves development. The maker reviewing their own work is doing self-review.
 2. After recording the opening verdict, reveal `$RUN/later/` if requested. Letters stay the same. Each row of `visits.png` pairs a decision and ending on phone, then desktop. Check individual frames. A sampled later view cannot prove a choice worked. Exercise the real path too.
-3. Keep `key.json`, `studies.json` and `structure.png` with the maker. The key maps letters to source folders. The report holds per-screen diagnostics and pairwise observations. Rows of the geometry sheet follow letter order. If applicable, resolve a [split decision](recovery.md). The letters change on each run.
+3. Keep `key.json`, `studies.json` and `structure.png` with the maker. The key maps letters to source folders. The report holds per-screen diagnostics and pairwise observations. Rows of the geometry sheet follow letter order. If applicable, resolve a [split decision](recovery.md). Each run draws a fresh random assignment. The order can repeat.
 
 Once a letter wins, use the actual study folder for implementation and its original pixels for preservation. For example, set `WINNER="$RUN/blind/B"` if B wins. Compare production with `proof.mjs --against "$WINNER"` or `core-qa.mjs --draft --proof --against "$WINNER"`. A later rerender of B can differ from what the reviewer saw. Full studio QA uses [different reference folders](#preserve-an-opening).
 
@@ -43,7 +43,7 @@ node "$T/core-qa.mjs" --dir "$S" --draft --proof --out "$S/_work/check"
 
 Add `--preview --url http://localhost:5173/products/` for an app. Core checks use two isolated browser contexts for accessibility, layout probes at several widths and one provisional LCP run. With `--proof`, a visit replaces the usual four opening and page captures. Check the command status and `core-qa.txt`. A successful capture leaves visual review pending. This pass omits the full interaction, scene, navigation and delivery gates.
 
-For a quick edit run the visual sample alone. Omit `--try` for one version. For a running app add only `--url`.
+For a quick edit run the visual sample alone. Omit `--try` for one version. For a running app add `--url LOCAL` without `--preview`.
 
 ```bash
 node "$T/proof.mjs" "$S" --try "$S/_work/alternative.css"
@@ -102,7 +102,7 @@ Give two to twelve authorised proof folders in the order you want. Choose a new 
 
 ## Responsive page studies
 
-For a full competition build three independent working pages with viewport metadata in `_work/directions/`. Name them `a.html`, `b.html` and `c.html`. Use the same ID for the same idea across renders in this project. For a narrower comparison use the matching format below.
+Use this section for the numbered render-board workflow. For new work, use [two independent openings](#compare-working-studies) or [three working studies](deep-planning.md) with separate site roots. For an existing three-page board, put pages with viewport metadata in `_work/directions/`. Name them `a.html`, `b.html` and `c.html`. Use the same ID for the same idea across renders in this project. For a narrower comparison use the matching format below.
 
 Give each direction a different starting point, composition, type, colour, action and ending. Let one succeed without illustration or photography. Try the hardest spatial move on the boldest rough. Give the most familiar contender just as much care. Open the numbered `glance.png` and `pairs/` first. Lock the opening verdict before the anonymous phone and desktop journeys. A single-format challenge uses only the relevant pairs. If the user wants to choose, show the studies and wait.
 
@@ -182,7 +182,7 @@ These are diagnostic views. Selectors can miss artwork, suppress a background ne
 
 ## Preserve an opening
 
-Point `--against` at the original winning `critique/NN` folder, a spec run or earlier QA `evidence/`. A missing or invalid explicit reference fails QA. Inspect `opening-review/` outside blind evidence. It matches normal openings, reduced views, short phone, later views and available scene stages. Legacy boards may have only a reduced opening.
+For `proof.mjs` and `core-qa.mjs --draft --proof`, use the original `blind/LETTER`, `live/` or `rival/` frames. For `studio-qa.mjs`, point `--against` at the original winning `critique/NN` folder, a spec run or earlier QA `evidence/`. A missing or invalid explicit reference fails QA. Inspect `opening-review/` outside blind evidence. It matches normal openings, reduced views, short phone, later views and available scene stages. Legacy boards may have only a reduced opening.
 
 For a revision it also looks in sibling runs from the same source path and matches the first successful version by letter. Keep unrelated work apart. Check the pictures if letters were reassigned. Large changes in light or coloured area include photographs and are prompts for inspection. Never chase a percentage. Keep source assets separately. The run copies study HTML but leaves external styles, fonts and assets in place.
 
@@ -241,10 +241,10 @@ Verify embedding rights and glyph coverage. The font helper supports Google Font
 Keep the original project running on trusted loopback HTTP(S) without credentials. Use safe test data and mark only reversible local flows. Test important routes individually.
 
 ```bash
-node "$T/studio-qa.mjs" --dir "$S" --url http://localhost:5173/products/ --require-scene --against "$WINNER"
+node "$T/studio-qa.mjs" --dir "$S" --url http://localhost:5173/products/
 ```
 
-Omit inapplicable flags. Use `--draft` in draft mode. Never combine `--url` with `--build`. The real route receives layout, axe, performance, navigation, motion and evidence checks. Read `skippedChecks` for source lint, static tokens, packaging and missing coverage. Run the framework’s tests and production build.
+Add `--require-scene` for a required scroll scene. Only use `--against` with a [studio reference](#preserve-an-opening). Add `--draft` in draft mode. Never combine `--url` with `--build`. The real route receives layout, axe, performance, navigation, motion and evidence checks. Read `skippedChecks` for source lint, static tokens, packaging and missing coverage. Run the framework’s tests and production build.
 
 ### Impeccable on the working site
 
@@ -252,7 +252,7 @@ Omit inapplicable flags. Use `--draft` in draft mode. Never combine `--url` with
 
 ### Static QA and packaging
 
-For a selected direction, keep the first winning `critique/NN` folder unchanged and work on a copy. Note two visual relationships to preserve in `DESIGN.md`. Compare the original with the finished build. Never replace the reference with the finished site. Record sources, unknowns and explicit approvals in `BRIEF.md`. See [execution](execution.md) and [the review guide](blind-jury-rubric.md).
+Keep the original [winning frames](#preserve-an-opening) unchanged and work on a copy of the source site. Note two visual relationships to preserve in `DESIGN.md`. Compare the original with the finished build. Never replace the reference with the finished site. Record sources, unknowns and explicit approvals in `BRIEF.md`. See [execution](execution.md) and [the review guide](blind-jury-rubric.md).
 
 Run `node "$T/studio-qa.mjs" --dir "$S"` with applicable options. Use opaque in-gamut `--ink` and `--ground` on `:root`, `:focus-visible`, a reduced-motion media query, named controls and valid destinations. For multi-stage motion set `data-qa-scroll="multi"` on html. Add `--require-scene` for required motion; visible `canvas[data-qa-renderer]` / `video[data-qa-renderer]` tracks and touch `[data-sc-pan]` rails emit a pending manual-review note instead of failing DOM probes (hidden or undeclared renderers still fail). This also fails abrupt jumps on visible, long same-page navigation links and late text changes on the 320 × 568 phone. `metrics.navigation` records distinct scroll positions per destination. Test collapsed menus and custom scrollers manually. Reduced-motion navigation should be immediate.
 
@@ -269,6 +269,14 @@ Run `node "$T/studio-qa.mjs" --dir "$S"` with applicable options. Use opaque in-
 Use `node scripts/contrast.mjs --check --require-root --css SITE/css/site.css` to enforce the standalone token checks. Without `--check`, the contrast CLI reports findings without failing on low ratios. Draft LCP measurements use one provisional sample. Release QA requires three valid cold samples.
 
 Review the exit status first. A failed run preserves the previous successful `.qa/qa-latest/evidence/` or `.qa/build-latest/evidence/`. Open the PNGs listed by the current `manifest.json` and check `metrics.json`. Use the individual viewport frames for fidelity.
+
+For a standalone site run these commands from the skill folder. Review each result before continuing.
+
+```bash
+node "$T/studio-qa.mjs" --dir "$S"
+node "$T/publish.mjs" "$S"
+node "$T/studio-qa.mjs" --dir "$S" --build
+```
 
 The publisher writes `dist/`. Use a dedicated source directory. Every non-excluded HTML page can ship. Keep experiments in `_work/` and never place sensitive data among runtime files. Build a local draft without flags, or supply `--preview ORIGIN` to rewrite the production origin from the canonical link or `--prod ORIGIN`. For an indexable production package use `--index --zip` instead, then repeat build QA. The ZIP is a sibling of `dist/`. Declare dynamic assets via `--assets "$S/_work/assets.json"` containing a JSON array of site-relative paths. Only unchanged owned outputs are replaced.
 

@@ -4,7 +4,7 @@ Use an independent reviewer when available and authorised. Otherwise label the r
 
 ## First pass · blind
 
-Start with the uncaptioned pictures at a distance. Write down what drew you in, how it felt and what you remember of each one. Keep that first reaction even if a different image wins up close. For a choice between studies use the [anonymous review set](tooling-contract.md#blind-opening-review).
+Start with the uncaptioned pictures at a distance. Write down what drew you in, how it felt and what you remember of each one. Keep that first reaction even if a different image wins up close. For working studies use the [lettered packet](tooling-contract.md#compare-working-studies). For saved frames from different runs, assemble an [anonymous shortlist](tooling-contract.md#blind-opening-review).
 
 Lock the first four judgments before seeing later frames. Give them equal importance. **Hero** covers both formats together. Record the desktop and phone choices separately without counting the hero twice. **Feeling** asks what you felt before reading and exactly what created that effect. **Artwork** includes direction of type, photography, illustration or the subject itself, down to edges and texture. **Originality** asks what could only have come from this commission. Inspect at reading size and in detail. Describe whether the sense of space is deliberate, inert or lost in the crop. Record reservations even when voting for a winner.
 

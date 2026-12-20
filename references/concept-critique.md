@@ -1,5 +1,7 @@
 # Resolving a close vote
 
+For lettered studies, start with the [blind packet](tooling-contract.md#compare-working-studies). Lock the opening verdict before sharing later frames. Keep the same letters for both passes and leave the key with the maker. The numbered files below belong to render-board comparisons.
+
 ## First look
 
 Offer a fresh critic the board's numbered `glance.png`, opening `pairs/` and individual opening images first. Withhold later views, the brief, maker’s explanation, source and key. When working alone, mark **self-critique**. You may recognise your own work.

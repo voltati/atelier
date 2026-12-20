@@ -49,6 +49,6 @@ Render [the label study](label/sequence.html) after developing your own premise 
 
 ## Review it in motion
 
-Render the selected prototype in the directions folder or `sequence.html` with its scene marked. Inspect the scene frames and replay alongside the reduced layout. Inspect the same path on the working page at reading speed, interrupt it, reverse quickly, jump to an anchor, reload halfway, switch motion preferences and resize. Test a short phone, landscape and keyboard. Resolve the last change while still visible. Confirm no stale panel, unexpected scroll budget, dropped subject or inaccessible choice.
+Try the working study in the browser. The stills from `studies.mjs --visits` show selected states only. For a marked scroll scene use studio QA with `--require-scene` on the site, or render an existing directions board or `sequence.html`. Inspect the scene frames and replay alongside the reduced layout. Inspect the same path on the working page at reading speed, interrupt it, reverse quickly, jump to an anchor, reload halfway, switch motion preferences and resize. Test a short phone, landscape and keyboard. Resolve the last change while still visible. Confirm no stale panel, unexpected scroll budget, dropped subject or inaccessible choice.
 
 The automated check samples only the marked area and captures the path in both directions. It can miss changes in a canvas or mistake unrelated movement inside the scene for the intended effect. Watch it. Verify the designed transformation, its pacing and the reading result yourself.

@@ -1,5 +1,7 @@
 # Atelier 2.0.0 repository audit
 
+Historical findings for 2.0.0. For the current candidate see the [Atelier 3 trials](audit/atelier-3.md) and [release checklist](CONTRIBUTING.md).
+
 For the fixes, regression coverage and remaining limits, see the [verification report](audit/verification.md). The findings below describe the original revision.
 
 Reviewed commit `8c1449a` on 15 December 2026. Scope includes the workflow, technical contract, static publisher, board renderer, browser QA, optional engine, asset utilities and benchmark. This is a findings list. No product changes were applied.

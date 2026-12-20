@@ -16,14 +16,17 @@ Place a navigable offline copy of each prototype at `ROOT/old/CASE/site/index.ht
 | catalogue | Practical information or dense inventory |
 
 ```bash
-node scripts/benchmark.mjs prepare "$ROOT" 2.0.1
+# Set ROOT to an absolute path outside the checkout.
+# Set BASELINE to the actual version or commit used to build old/.
+node scripts/benchmark.mjs prepare "${ROOT:?set ROOT}" "${BASELINE:?set BASELINE}"
+CASE=caydi
 # Run these in separate terminals for each CASE.
 python3 -m http.server 4173 --bind 127.0.0.1 --directory "$ROOT/blind/$CASE/A"
 python3 -m http.server 4174 --bind 127.0.0.1 --directory "$ROOT/blind/$CASE/B"
 node scripts/benchmark.mjs score "$ROOT" "$ROOT/blind/ballot.json"
 ```
 
-Pass the actual frozen baseline as the final argument when comparing a different release. The first command shuffles A and B per case and copies the prototypes into a new directory. Serve each side as its own origin root. Give the reviewer A at http://127.0.0.1:4173/ and B at http://127.0.0.1:4174/. Restart both servers when changing CASE. Keep `key.json` private until votes are fixed. Collect votes from users independently of model review.
+Run from the candidate checkout. The command reads the candidate version from package.json. Omitting the baseline argument uses the historical 2.0.1 default. Use a fresh root for each round. The [pilot workflow](../CONTRIBUTING.md) has a different ballot format. The first command shuffles A and B per case and copies the prototypes into a new directory. Set ROOT and CASE in both server shells. Serve each side as its own origin root. Preparation rejects symbolic links and skips private directories and unsupported extensions. Check the resulting routes and assets before reviewing. Give the reviewer A at http://127.0.0.1:4173/ and B at http://127.0.0.1:4174/. Restart both servers when changing CASE. Keep `key.json` private until votes are fixed. Collect votes from users independently of model review.
 
 Enter A, B or tie for each judgment. Keep the builder, system, costs and brief hidden.
 
