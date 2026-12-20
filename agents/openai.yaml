@@ -1,4 +1,4 @@
 interface:
-  display_name: "Atelier 2"
+  display_name: "Atelier 3"
   short_description: "Art-direct, build and test responsive websites"
-  default_prompt: "Use $atelier to design and build this website around what visitors need to discover and do."
+  default_prompt: "Use $atelier to design and build this website around what makes it distinctive and what visitors need to do."

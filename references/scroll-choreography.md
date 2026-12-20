@@ -1,6 +1,6 @@
 # Direct a second moment
 
-Default to one authored scroll sequence on substantial new websites and full redesigns. Exempt explicit no-motion briefs, focused repairs and genuinely short utility pages. Do not inflate a short task to create room for animation. Treat an exemption as a design decision in DESIGN.md.
+Choose the trigger the visitor would naturally use. If the reveal depends on distance, direction or scale, try a reversible scroll sequence. If it explains a selection, make the touch itself the trigger. Keep a short task short. Respect explicit motion constraints. Compare the active frame with the same task at rest.
 
 ## Draw the transformation
 
@@ -19,6 +19,21 @@ Mark the outer travel range with `data-qa-scene`. Mark the meaningful later read
 Use native scrolling, CSS view timelines with feature detection, or a measured requestAnimationFrame update. No wheel interception, forced pauses or focus movement. Choose a progress range specific to the material. Prefer transform and opacity for movement, budget complex masks and avoid transitions on scrubbed values. Separate artwork in depth with independent geometry. Keep labels and figures truthful. Provide an in-flow static layout before enhancing it. Give the same information and actionable result in reduced motion without spatial travel, hiding or delays.
 
 The optional `assets/atelier-engine.js` exposes local progress via `[data-scroll-var]` and `--sc-p`. For a multi-stage track use `[data-sc-stage]` with `[data-sc-scene]` panels and optional `[data-sc-step]` indices. Scope overlays to `html.motion`. Use `[data-sc-pan]` with `[data-sc-rail]` only for real overflow and provide native touch or stacked reading. Keep parallax, hover and reveals secondary. For custom callbacks check `AtelierEngine.motionAllowed()`, preserve structural transforms and dispose listeners when unmounting.
+
+### Move between real layout boxes
+
+When a detail in the opening becomes part of a later explanation, try the optional [carry module](../assets/carry.mjs). Copy it next to the site's script. Use an untransformed wrapper for the moving decoration with `pointer-events: none` and `aria-hidden="true"`. Give both endpoints real dimensions. Keep essential text and controls in their ordinary DOM positions.
+
+```js
+import { carry } from './carry.mjs';
+const dispose = carry(document.querySelector('.detail'), document.querySelector('.landing'), {
+  via: document.querySelector('.clear-space')
+});
+```
+
+As the page scrolls, the wrapper fits inside the landing box while keeping its proportions. The optional third box sets the horizontal midpoint. Inspect the entire path for clipping or collisions. Keep ancestors free of clipping, transforms, sticky positioning and independent scrolling. Animate an inner layer with the wrapper's unitless `--carry` value from 0 to 1 if the subject itself changes. Avoid transitions on the wrapper.
+
+Resizing, loading fonts and restoring the page trigger measurement. Call `dispose.refresh()` after position-only layout changes and `dispose()` on unmount. With reduced motion, insufficient travel or a zero-size endpoint, the original styles remain. Check that the destination still makes sense without the moving detail. This is a geometric helper. Design the relationship, timing and payoff for this project.
 
 ## Keep the change in sight
 

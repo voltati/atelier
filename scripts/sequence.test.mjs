@@ -119,6 +119,7 @@ test('responsive directions produce six openings and isolated full pages, includ
   assert.equal(Object.keys(data.studies).length,6);
   checkCritique(data,['a','b','c'],false);
   assert.equal(data.laterPairs.length,12);
+  assert.ok(size(data.glance)[1]>600);
   assert.deepEqual(data.journeys,['phone-journeys.png','desktop-journeys.png']);
   for(const name of data.journeys){
     const [w,h]=size(join(dirname(data.comparison),name));
@@ -163,6 +164,7 @@ test('concept critique accepts two or three opening pairs and keeps short screen
   assert.equal(Object.keys(duel.artboards).length,4);
   assert.equal(duel.pageComparison,undefined);
   assert.ok(existsSync(duel.shortComparison));
+  assert.ok(size(duel.glance)[1]>400);
   const first=study('a','<em>East</em>').replace('<h1>','<small>ORIENTATION</small><h1>');
   const initial=render(dir,'heroes',start+first+study('b','North')+study('c','West'));
   for (const [view,w,h] of [['a-m',390,844],['a-d',1440,900]]) {
@@ -174,6 +176,7 @@ test('concept critique accepts two or three opening pairs and keeps short screen
     assert.equal(new Set(images).size,4);
   }
   checkCritique(initial,['a','b','c'],true);
+  assert.ok(size(initial.glance)[1]>size(duel.glance)[1]);
   assert.equal(Object.keys(initial.artboards).length,6);
   assert.deepEqual(size(initial.comparison),[1016,1430]);
   assert.ok(existsSync(duel.comparison));
@@ -187,6 +190,7 @@ test('a single-screen challenge preserves the winner without duplicate votes',t=
   for (const view of ['desktop','phone']) {
     const data=render(dir,'heroes',two+challenger(view));
     assert.deepEqual(data.challenge,{view,base:'a',variant:'c'});
+    assert.equal(data.glance,undefined);
     for (const [format,suffix,short] of [['desktop','','-d'],['phone','-mobile','-m']]) {
       const fixed=format!==view;
       assert.equal(data.pairs.filter(f=>f.startsWith('pairs/'+format)).length,fixed?1:3);

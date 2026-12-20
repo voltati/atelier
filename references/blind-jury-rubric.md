@@ -4,6 +4,14 @@ Use an independent reviewer when available and authorised. Otherwise label the r
 
 ## First pass · blind
 
+Start with the uncaptioned pictures at a distance. Write down what drew you in, how it felt and what you remember of each one. Keep that first reaction even if a different image wins up close. For a choice between studies use the [anonymous review set](tooling-contract.md#blind-opening-review).
+
+Lock the first four judgments before seeing later frames. Give them equal importance. **Hero** covers both formats together. Record the desktop and phone choices separately without counting the hero twice. **Feeling** asks what you felt before reading and exactly what created that effect. **Artwork** includes direction of type, photography, illustration or the subject itself, down to edges and texture. **Originality** asks what could only have come from this commission. Inspect at reading size and in detail. Describe whether the sense of space is deliberate, inert or lost in the crop. Record reservations even when voting for a winner.
+
+For roughs, distinguish today's more complete screen from the most promising direction. Would one more edit to reach, legibility or framing reverse the decision? What genuinely new relationship could rescue the best losing image? Send the maker that experiment and the exact frame along with any usability problems. Flag a contest that only tests a minor restyling.
+
+Now judge interactions and the full page. If a revision wins the task but loses an opening or any of the other first four judgments, keep the stronger picture and repair the route. Record build time only after the creative verdict. It can decide between otherwise equally strong outcomes.
+
 Open the phone, then desktop. Hide the pictures. What is the offer and what would you tell a friend you saw? Inspect the later view alone before following the complete route. Scroll naturally, reverse an unfinished change, use the primary control, change your mind and reach the end. Repeat on the phone. Inspect compact and landscape views, reduced motion and the most awkward state. Compare the best and weakest adjacent moments.
 
 Record **keep**, **revise** or **unverified** separately for each question. Cite a visible detail, a file or a reproducible action. Record judgments before seeing the brief. If comparing alternatives, choose independently on each question, allowing ties and neither.

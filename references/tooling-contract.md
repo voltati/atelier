@@ -2,9 +2,109 @@
 
 Start from [the workflow](../SKILL.md). Use this reference for an individual command or troubleshooting. Node 22+, Python 3 and Chromium are required. In the skill folder run `npm ci` once. Set `CHROME` to an installed executable or run `npm run browser`. Photo scripts also need Pillow from `requirements.txt`. Packaging uses util-linux `flock` on Linux or WSL.
 
+Set `A` to the skill folder, `T="$A/scripts"` and `S` to the project. Run on trusted local work with test data.
+
+## Compare working studies
+
+For two or three **independent local sites**, give each a static root containing `index.html`, a charset, viewport metadata, local assets, a visible h1 and an enabled primary control marked `data-hero-cta`. Use trusted drafts and test data. These commands render working code. For existing **screenshots** use [shortlist](#blind-opening-review) instead. For a live app or a CSS experiment use [proof](#visual-proof).
+
+```bash
+node "$T/studies.mjs" "$S/_work/one" "$S/_work/two" --out "$S/_work/review"
+node "$T/studies.mjs" "$S/_work/a" "$S/_work/b" "$S/_work/c" --visits --out "$S/_work/review"
+```
+
+Choose one command. Openings alone never press a control. Add `--visits` only for safe working studies. It uses the same [local actions and capture sizes](#visual-proof) as a full proof. The first screen comes from the same visit as the later views. Check the exit status and resolve capture errors before voting.
+
+Set `RUN` to the new study set printed by the command. Keep it private and outside the public files.
+
+1. Give a reviewer **only** `$RUN/blind/`. Look at `glance.png`, then the individual frames. Record immediate pull and what deserves development. The maker reviewing their own work is doing self-review.
+2. After recording the opening verdict, reveal `$RUN/later/` if requested. Letters stay the same. Each row of `visits.png` pairs a decision and ending on phone, then desktop. Check individual frames. A sampled later view cannot prove a choice worked. Exercise the real path too.
+3. Keep `key.json`, `studies.json` and `structure.png` with the maker. The key maps letters to source folders. The report holds per-screen diagnostics and pairwise observations. Rows of the geometry sheet follow letter order. If applicable, resolve a [split decision](recovery.md). The letters change on each run.
+
+Once a letter wins, use the actual study folder for implementation and its original pixels for preservation. For example, set `WINNER="$RUN/blind/B"` if B wins. Compare production with `proof.mjs --against "$WINNER"` or `core-qa.mjs --draft --proof --against "$WINNER"`. A later rerender of B can differ from what the reviewer saw. Full studio QA uses [different reference folders](#preserve-an-opening).
+
+## Visual proof
+
+For the first edit, isolate the hero before building the rest. Use real lettering and art. Give each contender an index.html, viewport meta, a visible h1 and an enabled primary control with `data-hero-cta`. With `--openings`, no control is activated. Compare `glance.png`, `openings.png` and the full images in `live/` and `rival/`.
+
+```bash
+node "$T/proof.mjs" "$S/_work/one" --openings --try "$S/_work/two" --out "$S/_work/proofs"
+```
+
+The rival directory is a separate static site with its own `index.html`. Each side has its own root for artwork, type and scripts. You can compare an app running at `--url` with a static rival too. Open `structure.png` before committing to the art. The shapes should reveal two different ideas.
+
+Set `PROOF` to the printed folder. Keep the winning files unchanged. Apply the chosen design to the actual site. For later proof or draft core runs, pass `--against "$PROOF/rival"` or `--against "$PROOF/live"`. An independent copy of the exact winning frames heads the new `openings.png`. The console and `proof.json` report which live openings are pixel-identical to the saved frames. This compares decoded pixels, including dynamic content and motion. Inspect differences visually. No change or amount of change earns approval. A missing or wrongly sized reference fails the check. For full studio QA, `--against` instead expects a [study or full QA folder](#preserve-an-opening).
+
+For a draft, combine the technical checks and visual sample in one pass.
+
+```bash
+node "$T/core-qa.mjs" --dir "$S" --draft --proof --out "$S/_work/check"
+```
+
+Add `--preview --url http://localhost:5173/products/` for an app. Core checks use two isolated browser contexts for accessibility, layout probes at several widths and one provisional LCP run. With `--proof`, a visit replaces the usual four opening and page captures. Check the command status and `core-qa.txt`. A successful capture leaves visual review pending. This pass omits the full interaction, scene, navigation and delivery gates.
+
+For a quick edit run the visual sample alone. Omit `--try` for one version. For a running app add only `--url`.
+
+```bash
+node "$T/proof.mjs" "$S" --try "$S/_work/alternative.css"
+```
+
+Make the rival answer one real question. Can the figures take the place of the headline? Would moving the crop let you remove the scrim? Put only the candidate overrides in the CSS file. It is injected after load in a fresh visit. Resolve any CSS URLs relative to the document. Neither implementation nor prior QA evidence is rewritten. For changes to content, behaviour or document order use a separate working copy. Avoid visual reordering that breaks keyboard order.
+
+Read the comparison notes after seeing the pictures. Switching columns can leave both designs with the same detached pitch and image. Identical geometry can be deliberate in a colour study. Check any flagged text and controls at full size. The detector sees geometry. An unmarked control is unverified. Check the real route. Preserve the subject's scale when repairing the phone.
+
+Each run gets a new directory under `_work/proofs`, or under `OUT/proofs` for core QA. Standalone `--out` sets the parent directly. Inspect the following.
+
+| Output | How to read it |
+|---|---|
+| `glance.png` | Each row shows phone, desktop and short phone in colour, then the same pixels in soft monochrome. Look for an immediate subject, a distinct silhouette and a clear hierarchy. Neither saturation nor tonal contrast is a score. |
+| `openings.png` | Read each row independently on phone, desktop and short phone. Compare with the preserved reference first. Inspect the full images before deciding. |
+| `compare.html` | With `--against` or `--try`, open this local file and move the divider over the same crop. Home and End reveal each entire frame. Change the size or select the preserved image or rival. This works offline using the adjacent PNGs. |
+| `phone.png`, `desktop.png` | Read left to right. The original appears first, then the optional rival. If the states differ look for separate `live-` and `rival-` sheets. |
+| `short.png` | Compact 320×568 openings. Use the actual phone controls as well. |
+| `live/`, `rival/` | Individual frames at CSS scale for legibility and crops. |
+| `proof.json` | Positions, visible headings, notes, errors and geometry. Keep this private. |
+| `structure.png` | With `--openings`, each row shows phone, desktop and short phone. Full visits show phone and desktop pairs for opening, choice or later view, then ending. Dark blocks are large type, grey strokes are smaller text, pale shapes are media boxes, orange is controls. |
+
+At 390×844 and 1440×900 the proof follows a marked same-page link or tries a [marked local action](interactive-artifacts.md#mark-a-reversible-flow). Mark the actual enabled link or button with `data-hero-cta`. A primary action inside a flow can also be the `data-qa-action`. Without a supported primary route the camera may centre `data-study-focus` or sample a later view. The result frame follows one action. The ending keeps that state. **A sample cannot verify the task.** Test important alternate states, corrections, Back, deep links, reduced motion and keyboard use. Do not mark outbound actions. External resources, write requests and form submissions are blocked during proof. Keep the application itself safe to exercise.
+
+### Compare a refinement with both sources
+
+Suppose the first study has more impact and the second has better execution. Save the first proof directory as `PROOF`. Develop a copy of the first study in `edit` and keep both studies intact.
+
+```bash
+node "$T/proof.mjs" "$S/_work/edit" --openings --against "$PROOF/live" --try "$S/_work/two" --out "$S/_work/proofs"
+```
+
+In `glance.png` and `openings.png`, read down the preserved rough, edit and other study. Check the edit against either source in `compare.html`. If the second study was stronger, swap the source paths accordingly. `--against` reads frozen pixels. `--try` renders its input afresh. These working labels suit the maker. Give a blind critic only anonymous images.
+
+### Blind opening review
+
+When selection is difficult, stage a fresh look at two to six **existing** sets of opening frames. Use a rival, a preserved rough or a different run. Choose folders with unlabelled `phone.png`, `short.png` and `desktop.png` frames at the standard sizes. Pick an output folder outside the deliverable.
+
+```bash
+node "$T/shortlist.mjs" "$PROOF/live" "$PROOF/rival" --out "$S/_work/jury"
+```
+
+Only give an authorised independent reviewer the new `blind/` folder. It contains randomly lettered PNGs, a glance sheet and a short review instruction. The tool re-encodes the pixels without copying file metadata, code or process notes. Visible text inside a screenshot survives. Check for private details and version hints before sharing. Keep the adjacent `key.json` private. It maps letters to folders.
+
+Ask for the immediate impression, then the **direction worth developing** after a close look. They can differ. Identify the most promising loss and what it needs to compete fairly. Lock that decision before revealing the key, the brief or the rest of the site. Test the repaired contender against the leader. A maker judging their own recognisable work is doing self-review even after shuffling. Use the [full review](blind-jury-rubric.md) for a finished visit.
+
+For static opening studies, `proof.mjs --openings` reads HTML as UTF-8 just like the board renderer. Include a charset declaration in the final HTML. A full visit or live app uses the actual response.
+
+### Recognise a repeated composition
+
+```bash
+node "$T/ledger.mjs" --proofs "$S/_work/compare.png" "$FIRST_PROOF" "$SECOND_PROOF"
+```
+
+Give two to twelve authorised proof folders in the order you want. Choose a new output filename. Each row uses the live version. Compare the proportions of the opening, how the decision occupies the screen and how the visit ends. Shared layouts are useful for a product family. For unrelated commissions, return to the material if the differences vanish. These marks approximate visible DOM geometry. Clipping, overlaps, pseudo-elements, texture and detail within media can be lost. Judge the originals. No style is scored or automatically rejected.
+
 ## Responsive page studies
 
-Create three [independent pages](../SKILL.md#compete-in-colour) with viewport metadata in `_work/directions/`. Name them `a.html`, `b.html` and `c.html`. Use the same ID for the same idea across renders in this project. Run on trusted local work. `A` is the skill and `S` the project.
+For a full competition build three independent working pages with viewport metadata in `_work/directions/`. Name them `a.html`, `b.html` and `c.html`. Use the same ID for the same idea across renders in this project. For a narrower comparison use the matching format below.
+
+Give each direction a different starting point, composition, type, colour, action and ending. Let one succeed without illustration or photography. Try the hardest spatial move on the boldest rough. Give the most familiar contender just as much care. Open the numbered `glance.png` and `pairs/` first. Lock the opening verdict before the anonymous phone and desktop journeys. A single-format challenge uses only the relevant pairs. If the user wants to choose, show the studies and wait.
 
 ```bash
 T="$A/scripts"
@@ -13,7 +113,7 @@ node "$T/render-board.mjs" "$S/_work/directions"
 
 All assets must resolve under the served root. For files in `_work` this defaults to the project. Elsewhere it defaults to the study folder. Override with `--root`. Use `--out` for another output parent. Each render creates a fresh run. Check exit status before using its `redlines.json`.
 
-Each page opens independently at 390×844 and 1440×900 with normal and reduced motion. A 320×568 capture checks the compact opening. Give each a visible h1 or `data-headline`, a single visible `data-hero-cta` directly on a link or button, and one visible `data-study-focus` on the consequential later view. Mark essential first-screen details with `data-hero-detail`, layered media with `data-hero-media`. Keep markers on the real elements in production. Use a real h1 there.
+Each page opens independently at 390×844 and 1440×900 with normal and reduced motion. A 320×568 capture checks the compact opening. Give each a visible h1 or `data-headline`, a single visible `data-hero-cta` directly on a link or button, and one visible `data-study-focus` on the consequential later view. If the decision happens in place, use a proof with a marked action. Never insert space or a dummy section to satisfy a camera. Mark essential first-screen details with `data-hero-detail`, layered media with `data-hero-media`. Keep markers on the real elements in production. Use a real h1 there.
 
 Use local assets and fluid layouts. Keep a complete resting version. Mark `data-qa-scene` on the outer travel range for motion and matched reduced captures. For scroll scenes rendered on a `<canvas>` or `<video>` without DOM style changes, add `data-qa-renderer` on the visible `<canvas>` or `<video>` so scene checks record a manual-review note rather than failing automated DOM probes. Check the [reversible flow markers](interactive-artifacts.md#mark-a-reversible-flow) before live QA. Avoid duplicate frames, clipping and detached pitch/image openings.
 
@@ -151,6 +251,8 @@ Omit inapplicable flags. Use `--draft` in draft mode. Never combine `--url` with
 `studio-qa.mjs` runs installed Impeccable at 1440×900 and 390×844, including draft and build runs. Inspect `impeccable.json` beside evidence. Review mode separates findings, errors and unavailable engines. With `--require-impeccable`, missing coverage, detector errors and primary findings block. Advisories remain advisory. The native engine must support `engine-probe` and `detect --json --viewport`. QA checks `IMPECCABLE_BIN`, user installs and PATH without downloading.
 
 ### Static QA and packaging
+
+For a selected direction, keep the first winning `critique/NN` folder unchanged and work on a copy. Note two visual relationships to preserve in `DESIGN.md`. Compare the original with the finished build. Never replace the reference with the finished site. Record sources, unknowns and explicit approvals in `BRIEF.md`. See [execution](execution.md) and [the review guide](blind-jury-rubric.md).
 
 Run `node "$T/studio-qa.mjs" --dir "$S"` with applicable options. Use opaque in-gamut `--ink` and `--ground` on `:root`, `:focus-visible`, a reduced-motion media query, named controls and valid destinations. For multi-stage motion set `data-qa-scroll="multi"` on html. Add `--require-scene` for required motion; visible `canvas[data-qa-renderer]` / `video[data-qa-renderer]` tracks and touch `[data-sc-pan]` rails emit a pending manual-review note instead of failing DOM probes (hidden or undeclared renderers still fail). This also fails abrupt jumps on visible, long same-page navigation links and late text changes on the 320 × 568 phone. `metrics.navigation` records distinct scroll positions per destination. Test collapsed menus and custom scrollers manually. Reduced-motion navigation should be immediate.
 

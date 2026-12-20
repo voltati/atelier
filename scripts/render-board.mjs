@@ -13,7 +13,7 @@ import { compareStudies } from './lib/continuity.mjs';
 import { sharedChoices } from './lib/interface-proof.mjs';
 import { sheet } from './lib/sequence.mjs';
 import { critique } from './lib/critique.mjs';
-import { makePairs, sharedFrame } from './lib/hero-pairs.mjs';
+import { glanceSheet, makePairs, sharedFrame } from './lib/hero-pairs.mjs';
 import { renderStudies } from './lib/studies.mjs';
 import { firstScreen } from './lib/first-screen.mjs';
 import { workflow, skillVersion } from './lib/version.mjs';
@@ -463,6 +463,11 @@ try {
   if (conceptPass) {
     redlines.critiqueKey=blindKey();
     redlines.pairs=await makePairs(browser,outDir,redlines.artboards,redlines.critiqueKey,'pairs',redlines.challenge);
+    if ((directions || heroes) && !redlines.challenge) {
+      await glanceSheet(browser,outDir,Object.keys(redlines.critiqueKey),'critique');
+      redlines.glance=join(outDir,'glance.png');
+      console.log('Judge the openings first. Inspect glance.png, then pairs/ and the full-size numbered openings in '+outDir);
+    }
     if (directions) {
       redlines.format=separate?'documents':'articles';
       redlines.openingMode='no-preference';
@@ -508,8 +513,8 @@ try {
         outDir,redlines.artboards,redlines.critiqueKey,'later-pairs',null,phase));
     }
     if(directions) {
-      console.log('Start with phone-journeys.png and desktop-journeys.png in '+outDir);
-      console.log('Keep the original critique/NN for --against. Pick the boldest credible visit. Never restyle its rivals to match.');
+      console.log('After the opening verdict, compare phone-journeys.png and desktop-journeys.png.');
+      console.log('Keep the original critique/NN for --against. Preserve the strongest picture while refining the visit.');
       for(const [number,id] of Object.entries(redlines.critiqueKey)) {
         const ready=['m','d'].every(code=>{
           const scenes=redlines.studies[id+'-'+code].scenes;

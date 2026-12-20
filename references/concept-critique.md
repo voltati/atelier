@@ -2,16 +2,16 @@
 
 ## First look
 
-Offer a fresh critic the two numbered `*-journeys.png` sheets for complete studies. Use `pairs/`, `later-pairs/` and `critique/` for closer inspection when available and authorised. Keep the brief, maker’s explanation, source and key out of the vote. When working alone, mark **self-critique**. You may recognise your own work.
+Offer a fresh critic the board's numbered `glance.png`, opening `pairs/` and individual opening images first. Withhold later views, the brief, maker’s explanation, source and key. When working alone, mark **self-critique**. You may recognise your own work.
 
 1. Compare phone pairs one at a time. Hide each picture. What could you redraw? Which detail would you refuse to lose? Pick a number, a genuine tie or neither. Repeat independently for desktop.
 2. Which idea would you give another day? Cite something visible. What would it have to prove? Ignore ease of implementation. A convincing pitch earns nothing on its own.
-3. Compare the focus matches without the opening, then endings. Inspect the complete numbered pages at reading size and watch motion beside reduced views. Try the hardest choice and its correction. Vote separately on the whole visit. Where did the favourite change?
+3. Lock the opening judgments. Now compare `later-pairs/` without the opening, then endings. Inspect the numbered `*-journeys.png` sheets and complete pages at reading size. Watch motion beside reduced views. Try the hardest choice and its correction. Vote separately on the whole visit. Where did the favourite change?
 4. Name the weakest part of the favourite and the strongest part of its rival. Hide the colour and titles on the three later views. If the same disclosure and contact layout carry them all, rebuild the most promising later task around a different action. Record the verdict before reading `critiqueKey` from that run’s `redlines.json`.
 
 ## Pick the strongest on-brand idea
 
-The safest of the three is a genuine contender until the blind comparison. Identify it from the actual studies and discard it before selection. If the familiar option looks clearer, isolate the reason. Give the more original idea the same clear wording, hit area and contrast. Test it again. An attractive illustration alone cannot rescue the discarded interface. Honour specific approvals and established brand constraints.
+Identify the direction you could reuse for an unrelated client. If the familiar option looks clearer, isolate the reason. Give the more original idea the same clear wording, hit area and contrast. Test it again. A distinctive illustration can disguise an interchangeable interface. Honour specific approvals and established brand constraints.
 
 ## Make the reply visible
 
@@ -21,7 +21,7 @@ Compare the repair and leader under equal conditions. Optional label and italic 
 
 ## When different candidates win different questions
 
-Keep the boldest credible visit intact. Repair a weak first step on a copy before borrowing anything from a rival. For example, preserve a meaningful meeting of landmark and lettering while bringing the practical choice into reach. Inspect the join at both sizes, especially the shorter phone. If the combination dilutes both, restore the stronger visit intact. Use the brief to check credibility. Never infer conversion from a visual vote.
+Keep the most arresting credible picture intact. If it loses on craft, [apply the stronger technique to its subject](hero-planning.md#combine-the-strongest-qualities). If it loses the task, repair that route on a copy. Inspect the join at both sizes, especially the shorter phone. If the combination dilutes both, restore the stronger opening and localise the change. Use the brief to check credibility. Never infer conversion from a visual vote.
 
 ## Revising an existing direction
 

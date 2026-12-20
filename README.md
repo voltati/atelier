@@ -1,8 +1,34 @@
-# Atelier 2
+# Atelier 3
 
-**Atelier 2.0.1** designs and builds responsive websites, including redesigns in an existing codebase. Invoke it with `$atelier`.
+**Atelier 3.0.0-rc.6** is a skill for art-directing, building and reviewing responsive websites. Invoke it with `$atelier`. [Install](#install) · [Workflow](SKILL.md) · [Commands](references/tooling-contract.md)
 
-## What changed in 2.0.1
+> $atelier Redesign this site around the part visitors find hard to understand. Keep the existing routes and quote logic. Show me a working phone and desktop draft.
+
+## What changed in 3
+
+RC6 combines RC2’s competing, working designs with RC5’s short-phone composition and targeted repairs. Start with [two independent openings](references/tooling-contract.md#compare-working-studies) for a new site. For a major launch, [develop six pictures into three working studies](references/deep-planning.md). Protect approved work and [repair the weak screen](references/recovery.md). Reserve the short sketch for exploration. The [design trials](audit/atelier-3.md) document the evidence and its limits.
+
+- **Judge the picture first.** One `studies.mjs` run captures two or three independent local sites. Add `--visits` for separate anonymous opening and later views with matching letters. Keep the original winning pixels for the [production comparison](references/production.md). Hero, feeling, artwork and originality take priority. Interactions and the whole visit follow. Time comes last.
+- **Test a promising loss.** Create an [anonymous review set](references/tooling-contract.md#blind-opening-review) from two to six saved openings. Compare first impressions and the direction worth developing. When a different entry wins on artwork or one screen, [develop a challenger](references/recovery.md) and check the preserved frames for changes.
+- **Edit in the browser.** A visual proof follows a section link or a marked local choice and keeps that state through the ending. Try an independent static site or inject a CSS file into a fresh visit. Each pass gets its own folder. See the first impression in `glance.png`. Open `compare.html` to slide between aligned frames. With `--against`, the report identifies pixel-identical and changed opening sizes.
+- **Spot repetition.** Compare related or unrelated visits without words, branding or palette. Check the structure at the point of decision as well as the opening. The comparison uses only the proof folders you select.
+- **Move with purpose.** A selection can carry the idea. For a spatial handoff the optional [carry module](references/scroll-choreography.md#move-between-real-layout-boxes) moves one decorative layer between measured layout boxes. It needs no dependency or scroll interception.
+
+### Try it on an existing site
+
+Run from the skill folder. Replace `S` with a trusted local project.
+
+```bash
+S=/path/to/site
+node scripts/core-qa.mjs --dir "$S" --draft --proof --out "$S/_work/check"
+node scripts/proof.mjs "$S" --try "$S/_work/alternative.css"
+```
+
+The second command is optional. Supply your own CSS overrides or pass a separate static folder with an index page to `--try`. For a running framework app add `--preview --url http://localhost:5173/` to core QA and `--url http://localhost:5173/` to proof. Review the [sheets and individual frames](references/tooling-contract.md#visual-proof). The draft check leaves visual judgment and full production QA open. Use the [delivery checks](references/tooling-contract.md#qa-and-delivery) before launch. New manifests use `skill: "atelier-3"` and the package version in `skillVersion`.
+
+## Earlier versions
+
+### 2.0.1
 
 - **Browser QA** checks each visible flow, keyboard reachability, mobile accessibility, link destinations and the result of reversing an interaction. QA blocks form submissions and write requests. Reference capture leaves consent prompts untouched.
 - **Static publishing** follows browser modules, resolves assets relative to their documents and checks manifest and social images. Preview builds rewrite production URLs. Rebuilding a folder also refreshes its existing publisher-owned ZIP.
@@ -11,13 +37,13 @@
 
 Run `npm ci` after updating to install the new parsers and PNG reader. The [verification report](audit/verification.md) maps all [96 findings](AUDIT.md) to checks, records local resource measurements and gives commands for running the checks one at a time.
 
-## What changed in 2.0.0
+### 2.0.0
 
-The [workflow](SKILL.md) starts with the visitor's decision. Compare three working journeys at equal fidelity in `_work/directions/{a,b,c}.html`. Use the numbered phone and desktop sheets, repair the strongest overlooked idea and inspect the controls and type with the artwork covered. Commission original assets after selection. Prototype the most difficult passage before expanding the build.
+Version 2 introduced comparison of three working journeys at equal fidelity in `_work/directions/{a,b,c}.html`. The numbered phone and desktop sheets include controls and type with the artwork covered.
 
-Substantial websites include a [signature scroll sequence](references/scroll-choreography.md) by default. Test the motion on a short phone while the controls are in use. Compare the opening, decision and ending against the original winning study, even if its number changes on a later board.
+Version 2 used a [signature scroll sequence](references/scroll-choreography.md) by default for substantial sites. Compare the opening, decision and ending against the original winning study, even if its number changes on a later board.
 
-Use a running local URL for framework projects. Static publishing and advisory Impeccable checks remain available. Manifests use `skill: "atelier-2"` with the full package version in `skillVersion`.
+Version 2 also added framework previews. Static publishing and advisory Impeccable checks remain available.
 
 ```bash
 node scripts/render-board.mjs /path/to/project/_work/directions
@@ -26,15 +52,15 @@ node scripts/studio-qa.mjs --dir /path/to/project --url http://localhost:5173/ -
 
 See the [technical checks](references/tooling-contract.md), [creative review](references/blind-jury-rubric.md) and [paired comparison protocol](scripts/benchmark.md).
 
-## What changed in 1.3.2
+### 1.3.2
 
 Compare what the sketches have in common before adopting the winner’s typography. Board notes now surface repeated heading choices, small labels and italic emphasis. Check the actual site with [Impeccable](https://github.com/pbakaus/impeccable) on desktop and phone during QA. Set `IMPECCABLE_BIN` to the native engine if needed. [Detection and strict mode](references/tooling-contract.md#impeccable-on-the-working-site) are separate from the creative vote.
 
-## What changed in 1.3.1
+### 1.3.1
 
 Push the lettering in the strongest desktop sketch while protecting the phone composition. Try a detail from the subject as part of the layout, then remove it to judge its contribution. Compare the opening with the moment a customer gets a useful answer. For marked interactions the [control close-ups](references/interactive-artifacts.md#inspect-the-control-in-use) show the same area across five frames on desktop, touch and keyboard.
 
-## Colour studies in 1.3
+### Colour studies in 1.3
 
 Keep the detail that made the sketch distinctive as you change screen size. A wide design can rely on one striking subject or empty space. Try a second palette on the same drawing and compare both versions in colour and greyscale. The [colour study](references/tooling-contract.md#colour-study) keeps these experiments separate from the blind composition vote.
 

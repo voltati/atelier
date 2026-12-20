@@ -1,7 +1,26 @@
 #!/usr/bin/env node
 // Compare only projects in the collection the caller selected. Never write history.
-import { readFileSync, readdirSync, lstatSync } from 'node:fs';
+import { readFileSync, readdirSync, lstatSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+
+if (process.argv[2] === '--proofs') {
+  const [, , , output, ...paths] = process.argv;
+  if (!output || !output.endsWith('.png') || paths.length < 2)
+    throw Error('Usage: ledger.mjs --proofs OUT.png PROOF_FOLDER PROOF_FOLDER ...');
+  const { compositionSheet } = await import('./lib/composition.mjs');
+  const visits = paths.map(dir => {
+    const path = join(dir,'proof.json');
+    const stat = lstatSync(path);
+    if (!stat.isFile() || stat.size > 8_000_000) throw Error('Expected proof.json at '+dir);
+    const row = JSON.parse(readFileSync(path,'utf8')).views?.live;
+    if (!row?.phone?.frames?.open?.composition || !row?.desktop?.frames?.open?.composition)
+      throw Error('Missing composition data in '+path);
+    return row;
+  });
+  writeFileSync(output,compositionSheet(visits),{flag:'wx'});
+  console.log('One row per project in input order. Opening studies show phone, desktop and short phone. Full visits show phone and desktop pairs for opening, decision and ending.');
+  process.exit(0);
+}
 
 const [collection, current] = process.argv.slice(2);
 if (!collection || !current) {

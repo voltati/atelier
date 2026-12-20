@@ -8,11 +8,37 @@ Put the source material and the words next to each other. Find a coincidence, a 
 
 Ask what people should **feel** just before they understand what to do. How would a photograph, a sentence or a piece of working interface create that feeling without naming it? Set the most obvious answer aside long enough to see an alternative. Check what is actually true and what the material can support. Never invent evidence.
 
+## Commission the right material
+
+Use [the no-photo guide](without-photos.md) if the commission needs imagery. Respect asset restrictions. When permitted, inspect a strong peer for trust and an unrelated reference for a colour relationship, construction or movement. Extract an observation and apply it to a different subject. Keep a note of the source. When offline, use the actual supplied files. Keep signed copy and documentary material intact.
+
 ## Change the picture
 
 Try a different event, distance or viewpoint. Change what is happening before changing the style. A surprising scale only helps if you can see what made this subject worth the attention. Try the instant just before or just after the obvious one. If the tool itself is the image, change an input and watch the answer take shape.
 
 For each version say what you see first, where the eye goes and what you can do. Hide the image. If a self-contained sales pitch remains beside a plug-in illustration, recompose. No ratio, mask or overlap alone solves this. Keep enough of the scene to recognise the subject on a short phone. Try a deliberate close view, a distinct crop or a shorter first line.
+
+## When it feels flat
+
+Put the strongest earlier picture beside the current one. Cover the supporting copy, stop the motion and look away after a second. Describe what you saw in concrete terms. “A hand is about to let go” gives you something to direct. “Premium” leaves every choice open. Find which problem you actually have.
+
+| What disappears | Try on a copy | Keep it only if |
+|---|---|---|
+| Feeling | Choose a more charged instant, or get close enough to reveal a human trace in something still. Let the language share the attitude of the picture. | You feel it before reading an explanation. The mood belongs to this client. |
+| Impact at a distance | Remove competing labels and enclosures. Give one shape room to dominate. On the same drawing compare colour across the field with colour concentrated in the subject. | You can draw the important shapes from memory. The quieter areas strengthen them. |
+| Distance in a scene | Pick the camera position. Establish what is closest, what it hides and what carries its weight. Match perspective and light across the cut. For a photograph compare a different shot before adding effects. | You can place the objects in space with motion off. Touching edges, reflections and shadows agree. |
+| Tension in a graphic | Work the space between the forms. Try a more decisive cut, a line that almost meets another, or a pause that changes how you read a name. | The eye has a clear path. The relationship survives even in two solid inks. |
+| Distinction close up | Enlarge the single detail that proves what this is. Finish the contour, join, focus or troublesome letter pair at its final size. | The detail rewards a second look without breaking the silhouette. |
+
+Pick the relevant experiment. Applying every effect to every job produces the same style again. A flat drawing can have tremendous force. A dimensional scene can be lifeless. Keep any essential interaction and accessible reading order intact.
+
+### Combine the strongest qualities
+
+For a consequential split, [develop a finished challenger](recovery.md). Show the strongest rejected work to the person making the edit. A list of usability problems alone loses the creative opportunity.
+
+Keep the more arresting opening as the source for the edit. Preserve its crop, type mass, negative space and direction of movement. Translate **one** strength of the more resolved study into its own language. For instance, keep a photograph's severe close crop and improve how its reflected light picks out the subject. Zooming out to show the entire object could throw away the intimacy that made the photograph work.
+
+Use the [three-way proof](tooling-contract.md#compare-a-refinement-with-both-sources). Look at the edit beside both parents before revealing the later page. If the gesture disappears on phone, direct the same instant again within that frame. If only one breakpoint needs work, leave the other alone. A close-up, hover or scroll effect cannot rescue a weak resting image.
 
 ## Test the join
 

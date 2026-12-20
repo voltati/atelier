@@ -245,9 +245,13 @@ test('R15: core-qa --url --preview creates no ./http: dir, and bad tablists/dial
   });
 
   // 1. --url --preview with no --dir creates no ./http: directory
-  await runCli('core-qa.mjs', ['--url', origin + '/', '--preview', '--draft', '--skip-look', '--out', outPreview], { cwd }).catch(() => {});
+  await runCli('core-qa.mjs', ['--url', origin + '/', '--preview', '--draft', '--proof', '--out', outPreview], { cwd }).catch(() => {});
   assert.equal(existsSync(join(cwd, 'http:')), false);
   assert.equal(existsSync(join(outPreview, 'core-qa.txt')), true);
+  assert.match(readFileSync(join(outPreview,'core-qa.txt'),'utf8'),/\[PASS\] visualProof .*visual review pending/);
+  const proofRoot=join(outPreview,'proofs');
+  assert.equal(readdirSync(proofRoot).length,1);
+  assert.ok(existsSync(join(proofRoot,readdirSync(proofRoot)[0],'phone.png')));
 
   // Non-local --url must fail immediately
   await assert.rejects(

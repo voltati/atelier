@@ -128,6 +128,8 @@ test('CLI option validation and contrast.mjs malformed RGB / out-of-range clamp'
   runTool('studio-qa.mjs', ['--require-scenes', '--draft'], { failure: 'option' });
   runTool('studio-qa.mjs', ['--dir', '--draft'], { failure: 'Missing value' });
   runTool('core-qa.mjs', ['--fast', '--preview'], { failure: 'zero checks' });
+  for (const flags of [[],['--draft','--fast'],['--draft','--skip-look']])
+    runTool('core-qa.mjs',['--proof',...flags],{failure:'Use --proof with --draft'});
   runTool('lcp.mjs', ['http://127.0.0.1/', '--runs', '-1'], { failure: /Missing value|Expected/ });
   for (const badRuns of ['1.5', 'NaN', 'Infinity', '0']) {
     runTool('lcp.mjs', ['http://127.0.0.1/', '--runs', badRuns], { failure: 'Expected' });
