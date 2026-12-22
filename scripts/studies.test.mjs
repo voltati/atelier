@@ -49,6 +49,8 @@ test('three studies keep the opening vote separate, align decisions and preserve
   const key=keyOf(dir);
   assert.deepEqual(Object.values(key).sort(),[...sources].sort());
   assert.equal(statSync(join(dir,'key.json')).mode & 0o077,0);
+  const guidance = readFileSync(join(blind,'READ-ME.md'),'utf8');
+  assert.match(guidance, /hold the vote[\s\S]*fresh anonymous comparison[\s\S]*Otherwise, pick/);
   assert.deepEqual(list(blind),['A','B','C','READ-ME.md','glance.png']);
   assert.deepEqual(list(join(dir,'later')),['A','B','C','READ-ME.md','visits.png']);
   assert.deepEqual(report.errors,[]);
@@ -83,6 +85,7 @@ test('three studies keep the opening vote separate, align decisions and preserve
   assert.ok(pixels(join(edit,'rival','desktop.png')).equals(pixels(join(chosen,'desktop.png'))));
   assert.ok(!pixels(join(edit,'rival','short.png')).equals(pixels(join(chosen,'short.png'))));
   const check=await shortlist([chosen,join(blind,'C'),join(edit,'rival')],out,{browser});
+  assert.doesNotMatch(readFileSync(join(check.blind,'READ-ME.md'),'utf8'), /hold the vote/);
   assert.deepEqual(new Set(Object.values(keyOf(check.dir))),new Set([chosen,join(blind,'C'),join(edit,'rival')]));
 });
 

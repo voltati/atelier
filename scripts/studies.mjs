@@ -71,7 +71,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     console.error('Inspect the affected frames and correct capture errors before voting.');
     process.exitCode = 1;
   } else {
-    console.log('First vote · '+blind);
+    console.log('First impression · '+blind);
+    console.log('Read blind/READ-ME.md before voting. If a defining detail is missing, repair the study and rerun the comparison.');
     if (visits) console.log('After the opening verdict · '+join(dir,'later'));
     console.log('Keep key.json, structure.png and studies.json private. Visual judgment is pending.');
   }

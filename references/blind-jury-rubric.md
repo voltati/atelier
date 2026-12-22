@@ -8,6 +8,8 @@ Start with the uncaptioned pictures at a distance. Write down what drew you in, 
 
 Lock the first four judgments before seeing later frames. Give them equal importance. **Hero** covers both formats together. Record the desktop and phone choices separately without counting the hero twice. **Feeling** asks what you felt before reading and exactly what created that effect. **Artwork** includes direction of type, photography, illustration or the subject itself, down to edges and texture. **Originality** asks what could only have come from this commission. Inspect at reading size and in detail. Describe whether the sense of space is deliberate, inert or lost in the crop. Record reservations even when voting for a winner.
 
+For working studies, keep the first impression but defer the development vote if a missing defining detail makes the comparison unfair. Identify the affected letter, screen and unfinished detail. Have the maker complete it and submit a fresh anonymous set before choosing. Simplicity alone is no reason to defer.
+
 For roughs, distinguish today's more complete screen from the most promising direction. Would one more edit to reach, legibility or framing reverse the decision? What genuinely new relationship could rescue the best losing image? Send the maker that experiment and the exact frame along with any usability problems. Flag a contest that only tests a minor restyling.
 
 Now judge interactions and the full page. If a revision wins the task but loses an opening or any of the other first four judgments, keep the stronger picture and repair the route. Record build time only after the creative verdict. It can decide between otherwise equally strong outcomes.

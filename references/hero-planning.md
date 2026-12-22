@@ -12,6 +12,8 @@ Ask what people should **feel** just before they understand what to do. How woul
 
 Use the existing studies. A striking drawing can be specific to the client while the composition around it repeats across commissions. Read the phone and desktop separately. Cover the identifying details and compare the large shapes, the empty space and the route into the work. Different colours and subjects can conceal the same sequence.
 
+For each study, name the detail that carries the idea and inspect it at actual size. Can you see it working without a verbal explanation? A quiet opening can be complete. A stock heading above an unfinished control gives little evidence for a direction built around the act of choosing. Develop the real comparison, its spacing and its first visible state before judging it against finished artwork. Equal image counts, production time and ornament tell you little.
+
 Check what else changed between the studies. Does only one have finished lettering, a carefully drawn focal point or a clear invitation? Does the other demand a commitment before the visitor can see the options? Try the strongest losing idea with that disadvantage removed. For example, if a comparison forces an early choice, let people explore both sides while keeping the comparison in view. Preserve any real constraint in the brief.
 
 Look again at rest, then try the first action. Keep the more compelling, usable opening even if it repeats a familiar pattern. When a pattern recurs, note the client detail that decided the comparison alongside the relationships to preserve. A shared identity may call for exactly that resemblance. With no neighbouring work available, compare the studies directly.

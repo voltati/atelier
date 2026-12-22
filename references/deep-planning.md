@@ -14,7 +14,7 @@ Look at the sheet. Which could you redraw tomorrow? Which has the most immediate
 
 Keep the most moving rough alive alongside two true alternatives. [Compare the premises](hero-planning.md#compare-the-premises) before committing to finished assets. Use independent folders with their own `index.html`, artwork, real words and type. Share facts and underlying behaviour. Defer a shared grid or component system. Make one of the three difficult to imitate with a conventional page template.
 
-Develop all three to comparable finish at **320 × 568, 390 × 844 and 1440 × 900**. Give the short phone its own composition. Check a short laptop as well. Find the edges, weight, contact, light or spacing that make the image convincing. Keep text live and legible. Recheck the rough before polishing away a charged overlap or a daring crop.
+If a defining detail is still a placeholder, hold the vote and complete it. Develop all three to comparable finish at **320 × 568, 390 × 844 and 1440 × 900**. Give the short phone its own composition. Check a short laptop as well. Find the edges, weight, contact, light or spacing that make the image convincing. Keep text live and legible. Recheck the rough before polishing away a charged overlap or a daring crop.
 
 Each study should demonstrate the opening, one real transformation and a designed handoff. Build just enough working code to make the decision and its consequence credible. Mark the [local action and result](interactive-artifacts.md#mark-a-reversible-flow) when safe. Consider reversal, failure, loading and reduced motion. Save the original frames before repairs.
 
