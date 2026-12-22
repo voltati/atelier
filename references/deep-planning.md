@@ -12,9 +12,9 @@ Look at the sheet. Which could you redraw tomorrow? Which has the most immediate
 
 ## Three working studies
 
-Keep the most moving rough alive alongside two true alternatives. [Compare the premises](hero-planning.md#compare-the-premises) before committing to finished assets. Use independent folders with their own `index.html`, artwork, real words and type. Share facts and underlying behaviour. Defer a shared grid or component system. Make one of the three difficult to imitate with a conventional page template.
+Keep the most moving rough alive alongside two true alternatives. Use independent folders with their own `index.html`, artwork, real words and type. Share facts and underlying behaviour. Defer a shared grid or component system. Make one of the three difficult to imitate with a conventional page template.
 
-If a defining detail is still a placeholder, hold the vote and complete it. Develop all three to comparable finish at **320 × 568, 390 × 844 and 1440 × 900**. Give the short phone its own composition. Check a short laptop as well. Find the edges, weight, contact, light or spacing that make the image convincing. Keep text live and legible. Recheck the rough before polishing away a charged overlap or a daring crop.
+Develop all three to comparable finish at **320 × 568, 390 × 844 and 1440 × 900**. Give the short phone its own composition. Check a short laptop as well. Find the edges, weight, contact, light or spacing that make the image convincing. Keep text live and legible. Recheck the rough before polishing away a charged overlap or a daring crop.
 
 Each study should demonstrate the opening, one real transformation and a designed handoff. Build just enough working code to make the decision and its consequence credible. Mark the [local action and result](interactive-artifacts.md#mark-a-reversible-flow) when safe. Consider reversal, failure, loading and reduced motion. Save the original frames before repairs.
 
@@ -27,7 +27,7 @@ Use the [study comparison](tooling-contract.md#compare-working-studies) for inde
 
 ## Two critiques
 
-1. **Opening alone.** With authorisation, give a fresh critic only `blind/`. Otherwise label self-review. Start with `glance.png` at a distance. Freeze the immediate favourite and felt emotion. Now inspect the short phone, desktop and taller phone up close. Consider hero across both formats, feeling, artwork and originality equally. Identify the most promising idea to develop, its strongest objection and a repair that might reverse the result. Record this before seeing later views.
+1. **Opening alone.** With authorisation, give a fresh critic only `blind/`. Otherwise label self-review. Start with `glance.png` at a distance. Freeze the immediate favourite and felt emotion. Now inspect the short phone, desktop and taller phone up close. Consider hero across both formats, feeling, artwork and originality equally. If a missing detail prevents a fair judgment, keep the first impression and request a fresh anonymous set after repair. Otherwise identify the most promising idea to develop, its strongest objection and a repair that might reverse the result. Record this before seeing later views.
 2. **The visit.** Reveal `later/` with the same letters. Cover the opening. Which decision and ending still belong to this client? Try the actual sites, including the fastest route, change of mind, hardest state and keyboard path. Check whether the crucial effect is legible where the visitor acts. Follow the [blind review](blind-jury-rubric.md) before revealing the brief, timing or key.
 
 ## Resolve the disagreement

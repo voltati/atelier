@@ -17,7 +17,7 @@ Choose one command. Openings alone never press a control. Add `--visits` only fo
 
 Set `RUN` to the new study set printed by the command. Keep it private and outside the public files.
 
-1. Give a reviewer **only** `$RUN/blind/`. Look at `glance.png`, then the individual frames. Record immediate pull. If a study lacks its defining detail, defer the development vote, finish that detail and rerun the set in a new folder. Use the new key for the new vote, since letters can change. The maker reviewing their own work is doing self-review.
+1. Give a reviewer **only** `$RUN/blind/`. Look at `glance.png`, then the individual frames. Record immediate pull separately from the choice to develop. If a missing detail prevents judgment, the reviewer should name the letter, screen and detail and defer that choice. The maker repairs it and reruns the set in a new folder. Use the new key for the new vote, since letters can change. The maker reviewing their own work is doing self-review.
 2. After recording the opening verdict, reveal `$RUN/later/` if requested. Letters stay the same. Each row of `visits.png` pairs a decision and ending on phone, then desktop. Check individual frames. A sampled later view cannot prove a choice worked. Exercise the real path too.
 3. Keep `key.json`, `studies.json` and `structure.png` with the maker. The key maps letters to source folders. The report holds per-screen diagnostics and pairwise observations. Rows of the geometry sheet follow letter order. If applicable, resolve a [split decision](recovery.md). Each run draws a fresh random assignment. The order can repeat.
 

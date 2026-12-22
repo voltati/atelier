@@ -25,16 +25,14 @@ Read the original material. Try existing projects, including bookmarked states, 
 Follow one ready visitor and one serious doubt. Which overlooked detail changes the decision? What do people actually handle, hear, notice or take away? Use their words. Put the name, an unusual value or an actual consequence on the page before reaching for a sales line.
 
 - **Strong material.** Open the photographs, drawings, recordings or working product. Compare sources at the destination sizes. Let an edge, an interval, a movement or a patch of light decide where the words belong.
-- **Little material.** Find a physical action or constraint inside the copy. Give it a surprising viewpoint. Explore how [artwork or lettering](references/hero-planning.md#commission-the-right-material) could shape each composition.
+- **Little material.** Find a physical action or constraint inside the copy. Give it a surprising viewpoint. Invest in [original artwork or lettering](references/hero-planning.md#commission-the-right-material) that changes how the entire composition fits together.
 - **Dense or quiet work.** Find the feeling in the rhythm, a real comparison or a change of state. Make the smallest telling difference visible. Keep comparisons steady.
 
 ## Make two different bets before sharing a layout
 
-**What should someone feel before they read?** Make two small colour sketches with real words, each wide and short. Before commissioning or drawing finished assets, put the sketches side by side. Give each a different premise. Point to the detail that could win each one the commission and plan how to make it convincing. Push scale or distance where it helps. What if the visitor stepped into the most revealing moment of the work itself? Honour a quiet brief.
+**What should someone feel before they read?** Make two small colour sketches with real words, each wide and short. Push the most affecting idea to a scale or distance you almost reject. Give the other a genuinely different premise. What if the visitor stepped into the most revealing moment of the work itself? Honour a quiet brief.
 
-Build both as independent openings at **320 × 568, 390 × 844 and 1440 × 900**. Use convincing type and a credible first action. Finish the decisive detail in each study. A typographic or interactive idea needs as much direction at rest as an illustration. With limited resources, compare equally resolved roughs first. Share data and behaviour freely. Hold back the common page design.
-
-**Before voting**, [compare the premises](references/hero-planning.md#compare-the-premises). If one study still needs its defining detail, finish it before asking for a vote. If the gap surfaces in review, keep the first impression and rerender the set after repair. Different media can be equally resolved.
+Build both as independent openings at **320 × 568, 390 × 844 and 1440 × 900**. Use convincing type and a credible first action. Spend enough on the art to judge it. Let one composition depend on a relationship between the words, subject and action that falls apart if separated. Share data and behaviour freely. Hold back the common page design.
 
 Set `A` to this skill folder and `S` to the project. Give each study a self-contained folder with `index.html`. Run the [study comparison](references/tooling-contract.md#compare-working-studies) before building the rest.
 
@@ -42,7 +40,9 @@ Set `A` to this skill folder and `S` to the project. Give each study a self-cont
 node "$A/scripts/studies.mjs" "$S/_work/one" "$S/_work/two" --out "$S/_work/review"
 ```
 
-Open `blind/glance.png` first. Record the immediate favourite separately from the decision to develop it. Follow `blind/READ-ME.md`. Inspect the originals up close, then `structure.png`. Cover the name. Hide the image. When recent or concurrent work is available, compare the favourites side by side at matching sizes. Trace where the eye starts, how it reaches the first action and what happens there. If the same arrangement keeps winning under different artwork, revisit the rival before locking the frames. Respect intentional family resemblance. If it [feels flat](references/hero-planning.md#when-it-feels-flat), change the staging before the finish.
+Open `blind/glance.png` first. Record the immediate favourite. Follow `blind/READ-ME.md` before choosing what to develop. Inspect the originals up close, then `structure.png`. Cover the name. Hide the image. If the same pitch, silhouette and detached picture keep surviving a change of client, change the premise. If it [feels flat](references/hero-planning.md#when-it-feels-flat), change the staging before the finish.
+
+Defer the development vote only when a missing detail prevents you from judging the idea. Keep the first impression, repair that detail and [rerun the comparison](references/tooling-contract.md#compare-working-studies). Once you can judge both ideas, choose the more compelling opening. The same favourite can win again.
 
 **Which idea deserves development?** A difficult crop or misplaced button can sink the strongest picture. Give a promising loss one fair repair. If impact, craft or the two screen sizes have different winners, [test a challenger against both sources](references/recovery.md). Keep the stronger original if the edit loses.
 

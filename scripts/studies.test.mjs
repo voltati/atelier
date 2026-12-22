@@ -1,3 +1,6 @@
+import { execFile } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -100,6 +103,36 @@ test('the default only captures openings and never activates the marked control'
   assert.ok(report.comparison.some(n=>n.includes('Same visible geometry')));
   for (const study of Object.values(report.views))
     for (const view of Object.values(study)) assert.deepEqual(Object.keys(view.frames),['open']);
+});
+
+test('a repaired pair gets a fresh CLI review without overwriting the first frames',async t=>{
+  const {sources,out}=example(t);
+  const pair=sources.slice(0,2);
+  const render=async()=>{
+    const script=fileURLToPath(new URL('./studies.mjs',import.meta.url));
+    const {stdout}=await promisify(execFile)(process.execPath,[script,...pair,'--out',out]);
+    assert.match(stdout,/First impression · /);
+    assert.match(stdout,/repair the study and rerun/i);
+    const dir=stdout.match(/^Study set · (.+)$/m)[1];
+    const blind=join(dir,'blind');
+    const guidance=readFileSync(join(blind,'READ-ME.md'),'utf8');
+    assert.match(guidance,/hold the vote[\s\S]*letter, screen and missing detail[\s\S]*fresh anonymous comparison/);
+    const key=keyOf(dir);
+    assert.deepEqual(Object.values(key).sort(),[...pair].sort());
+    // Each run shuffles independently. The same letter can legitimately recur.
+    const letter=Object.keys(key).find(label=>key[label]===pair[0]);
+    return {dir,frame:join(blind,letter,'short.png')};
+  };
+  const first=await render();
+  const original=readFileSync(first.frame);
+  const source=join(pair[0],'index.html');
+  const repair='@media(max-width:350px){section{background:lime}}';
+  writeFileSync(source,readFileSync(source,'utf8').replace('</style>',repair+'</style>'));
+  const repaired=await render();
+  assert.notEqual(first.dir,repaired.dir);
+  assert.deepEqual(readFileSync(first.frame),original);
+  assert.equal(pixels(first.frame)[0],80);
+  assert.equal(pixels(repaired.frame)[0],0);
 });
 
 test('invalid roots, linked output and a failed browser never leave a partial vote',async t=>{
