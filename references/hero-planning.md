@@ -8,6 +8,14 @@ Put the source material and the words next to each other. Find a coincidence, a 
 
 Ask what people should **feel** just before they understand what to do. How would a photograph, a sentence or a piece of working interface create that feeling without naming it? Set the most obvious answer aside long enough to see an alternative. Check what is actually true and what the material can support. Never invent evidence.
 
+## Compare the premises
+
+Use the existing studies. A striking drawing can be specific to the client while the composition around it repeats across commissions. Read the phone and desktop separately. Cover the identifying details and compare the large shapes, the empty space and the route into the work. Different colours and subjects can conceal the same sequence.
+
+Check what else changed between the studies. Does only one have finished lettering, a carefully drawn focal point or a clear invitation? Does the other demand a commitment before the visitor can see the options? Try the strongest losing idea with that disadvantage removed. For example, if a comparison forces an early choice, let people explore both sides while keeping the comparison in view. Preserve any real constraint in the brief.
+
+Look again at rest, then try the first action. Keep the more compelling, usable opening even if it repeats a familiar pattern. When a pattern recurs, note the client detail that decided the comparison alongside the relationships to preserve. A shared identity may call for exactly that resemblance. With no neighbouring work available, compare the studies directly.
+
 ## Commission the right material
 
 Use [the no-photo guide](without-photos.md) if the commission needs imagery. Respect asset restrictions. When permitted, inspect a strong peer for trust and an unrelated reference for a colour relationship, construction or movement. Extract an observation and apply it to a different subject. Keep a note of the source. When offline, use the actual supplied files. Keep signed copy and documentary material intact.

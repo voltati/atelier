@@ -34,13 +34,15 @@ Follow one ready visitor and one serious doubt. Which overlooked detail changes 
 
 Build both as independent openings at **320 × 568, 390 × 844 and 1440 × 900**. Use convincing type and a credible first action. Spend enough on the art to judge it. Let one composition depend on a relationship between the words, subject and action that falls apart if separated. Share data and behaviour freely. Hold back the common page design.
 
+**Give the rival an equal chance.** If one opening is an illustrated poster, let a different force organise the other, such as a real transformation or the rhythm of the words. Give both the same care at reading size and the same freedom to browse. [Check for a loaded comparison](references/hero-planning.md#compare-the-premises) before investing in final art.
+
 Set `A` to this skill folder and `S` to the project. Give each study a self-contained folder with `index.html`. Run the [study comparison](references/tooling-contract.md#compare-working-studies) before building the rest.
 
 ```bash
 node "$A/scripts/studies.mjs" "$S/_work/one" "$S/_work/two" --out "$S/_work/review"
 ```
 
-Open `blind/glance.png` first. Remember the immediate favourite. Inspect the originals up close, then `structure.png`. Cover the name. Hide the image. If the same pitch, silhouette and detached picture keep surviving a change of client, change the premise. If it [feels flat](references/hero-planning.md#when-it-feels-flat), change the staging before the finish.
+Open `blind/glance.png` first. Remember the immediate favourite. Inspect the originals up close, then `structure.png`. Cover the name. Hide the image. When recent or concurrent work is available, compare the favourites side by side at matching sizes. Trace where the eye starts, how it reaches the first action and what happens there. If the same arrangement keeps winning under different artwork, revisit the rival before locking the frames. Respect intentional family resemblance. If it [feels flat](references/hero-planning.md#when-it-feels-flat), change the staging before the finish.
 
 **Which idea deserves development?** A difficult crop or misplaced button can sink the strongest picture. Give a promising loss one fair repair. If impact, craft or the two screen sizes have different winners, [test a challenger against both sources](references/recovery.md). Keep the stronger original if the edit loses.
 
