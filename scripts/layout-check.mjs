@@ -22,7 +22,9 @@
 //   bare-block   (1280x800)   a coloured column/panel on screen one with 200px+ of nothing    WARN
 //   half-empty   (1280x800)   one column of a split first screen more than 60% bare            WARN
 //
-// Reuses one context per viewport and runs viewports concurrently (~4x faster than sequential contexts).
+// Use a fresh context per viewport. Leave space for the other browser checks
+// on small machines rather than starting eight renderers in a single burst.
+import { availableParallelism } from 'node:os';
 import { launch } from './lib/pw.mjs';
 import { visit } from './lib/safe-action.mjs';
 import { validateOptions } from './lib/options.mjs';
@@ -94,6 +96,9 @@ const HELPERS = `
     const r = el.getBoundingClientRect();
     return r.width > 1 && r.height > 1;
   };
+  // Decorative artwork can be intentionally absent from the accessibility
+  // tree while still filling a whole column. Keep control checks separate.
+  const painted = (el) => el.checkVisibility({opacityProperty:true,visibilityProperty:true});
   const tapBox = el => {
         if (!shown(el) || el.closest('.skip, [class*=skip]')) return null;
         const cs = getComputedStyle(el);
@@ -113,7 +118,7 @@ const HELPERS = `
       for (const r of rg.getClientRects()) push(r);
     }
     for (const el of root.querySelectorAll('img, svg, video, canvas, picture, iframe')) {
-      if (shown(el)) push(el.getBoundingClientRect(), true);
+      if (painted(el)) push(el.getBoundingClientRect(), true);
     }
     for (const el of root.querySelectorAll('input, textarea, select, button, [style*="background-image"]')) {
       if (shown(el)) push(el.getBoundingClientRect());
@@ -127,7 +132,7 @@ const HELPERS = `
     }
     for (const el of root.querySelectorAll('*')) {
       const bg = getComputedStyle(el).backgroundImage;
-      if (bg && bg !== 'none' && !bg.startsWith('linear-gradient(transparent') && shown(el)) {
+      if (bg && bg !== 'none' && !bg.startsWith('linear-gradient(transparent') && painted(el)) {
         const r = el.getBoundingClientRect();
         if (r.width < root.getBoundingClientRect().width * 0.95) push(r);
       }
@@ -272,8 +277,9 @@ const HELPERS = `
       const r = col.getBoundingClientRect();
       const top = Math.max(r.top, 0), bot = Math.min(r.bottom, foldH);
       const colArea = Math.max(1, r.width * (bot - top));
-      const hasHeroMedia = [...(col.matches('img, video, picture, canvas') ? [col] : []), ...col.querySelectorAll('img, video, picture, canvas')].some((m) => {
-        if (!shown(m)) return false;
+      const media = 'img, svg, video, picture, canvas';
+      const hasHeroMedia = [...(col.matches(media) ? [col] : []), ...col.querySelectorAll(media)].some((m) => {
+        if (!painted(m)) return false;
         const mr = m.getBoundingClientRect();
         const vw = Math.max(0, Math.min(r.right, mr.right) - Math.max(r.left, mr.left));
         const vh = Math.max(0, Math.min(bot, mr.bottom) - Math.max(top, mr.top));
@@ -630,10 +636,10 @@ async function runPhone390() {
       for (const im of document.querySelectorAll('main img')) {
         if (!shown(im) || im.closest('.mbar, header, [aria-hidden="true"]')) continue;
         const r = im.getBoundingClientRect();
-        if (r.width < 160) continue;
+        if (r.width < innerWidth * .55) continue;
         const l = r.left, rr = innerWidth - r.right;
         if (l > 4 && rr > 4 && Math.abs(l - rr) > 44 && r.width < innerWidth * 0.92) {
-          const sib = [...(im.closest('figure, picture, div') || im).parentElement.children].filter((c) => shown(c) && c.getBoundingClientRect().top < r.bottom && c.getBoundingClientRect().bottom > r.top);
+          const sib = [...(im.closest('figure, picture, button, a, div') || im).parentElement.children].filter((c) => shown(c) && c.getBoundingClientRect().top < r.bottom && c.getBoundingClientRect().bottom > r.top);
           if (sib.length <= 1) imgOffset.push(where(im) + ' ' + Math.round(r.width) + 'px wide, gaps ' + Math.round(l) + '/' + Math.round(rr) + 'px');
         }
       }
@@ -645,7 +651,7 @@ async function runPhone390() {
     res.small.slice(0, 8).forEach((m) => add(fails, 'tap-size', '390 phone', `under 24x24: ${m}`));
     if (res.small.length > 8) add(fails, 'tap-size', '390 phone', `and ${res.small.length - 8} more under 24x24`);
     res.short.slice(0, 8).forEach((m) => add(warns, 'tap-size', '390 phone', `primary under 44: ${m}`));
-    res.imgOffset.forEach((m) => add(warns, 'phone-img-offset', '390x844', `lone photo hugs one side with a dead gap: ${m} (make it full column width or bleed)`));
+    res.imgOffset.forEach((m) => add(warns, 'phone-img-offset', '390x844', `check the space beside this image: ${m}`));
     if (!res.fold.h1) add(fails, 'fold', '390x844', 'no <h1> found');
     else if (res.fold.h1.bottom > 844) add(warns, 'fold', '390x844', `the h1 ends at ${res.fold.h1.bottom}px, below the first screen`);
     if (!res.fold.action) add(warns, 'fold', '390x844', 'no primary action (button or marked link) on the first screen');
@@ -764,16 +770,15 @@ async function runHover1280() {
 }
 
 try {
-  await Promise.all([
-    runDesktop1440(),
-    runTablet1024(),
-    runLaptop1280(),
-    runHover1280(),
-    runPhone390(),
-    runPhone320(),
-    runNoJs(1440, 900, false),
-    runNoJs(390, 844, true),
-  ]);
+  const jobs = [
+    runHover1280, runDesktop1440, runPhone390, runLaptop1280,
+    runTablet1024, runPhone320,
+    () => runNoJs(1440, 900, false), () => runNoJs(390, 844, true),
+  ];
+  const slots = Math.min(jobs.length,Math.max(2,availableParallelism()));
+  await Promise.all(Array.from({length:slots},async () => {
+    while (jobs.length) await jobs.shift()();
+  }));
 
   for(const w of [1440,390]) {
     const fallback=new Set(copyByViewport.get('static'+w));

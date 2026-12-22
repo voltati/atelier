@@ -72,7 +72,10 @@ export function firstScreen(root, { board = false } = {}) {
     }
   }
   if (actions.filter(visible).length > 1) issues.push('Multiple visible primary actions');
-  if (!action) issues.push('Missing or hidden [data-hero-cta]');
+  // An existing site may have perfectly usable unmarked links. A board
+  // requires the marker. Live proof can only say what it could verify.
+  if (!actions.length && !board) warnings.push('No [data-hero-cta] marker. Primary action unverified.');
+  else if (!action) issues.push('Missing or hidden [data-hero-cta]');
   else {
     const r = action.getBoundingClientRect();
     checkBox(r, action.parentElement, 'Primary action', 1);
@@ -126,8 +129,8 @@ export function firstScreen(root, { board = false } = {}) {
   }
 
   const split = detachedVisual();
-  if (split) warnings.push('Generic split hero: copy on the '+split.copy+' and detached '+split.visual+
-    ' at '+split.box.join(',')+'. Recompose the pair before comparison.');
+  if (split) warnings.push('Split opening · copy on the '+split.copy+' and '+split.visual+
+    ' at '+split.box.join(',')+'. Could you exchange the artwork without changing the idea?');
   return {
     split,
     headline: heading?.getAttribute('aria-label') || heading?.innerText?.trim(), textRects,

@@ -2,7 +2,7 @@
   "name": "atelier",
   "description": "Responsive website design, live visual QA and static packaging",
   "private": true,
-  "version": "2.0.1",
+  "version": "3.0.0-rc.6",
   "engines": {
     "node": ">=22"
   },

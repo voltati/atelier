@@ -147,6 +147,16 @@ test('layout-check.mjs: tap-size threshold, no-JS hidden/JS-only main, and growi
     if (req.url === '/grow') {
       return res.end(`${meta}<title>Grow</title><main style="height:3000px"><h1>Grow</h1></main><script>onscroll=()=>document.body.style.height=document.body.scrollHeight+innerHeight+"px"</script>`);
     }
+    if (req.url === '/decorative') {
+      const artwork='<svg aria-hidden="true" width="100%" height="400"><rect width="100%" height="400" fill="navy"/></svg>';
+      const photo='<img alt="" height="150" src="data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><path d="M0 0h8v8H0z"/></svg>')+'">';
+      return res.end(`${meta}<title>Drawings</title><style>section{width:min(500px,100%);height:400px;background:gold}</style>
+        <main><h1>Drawings</h1><section id="painted">${artwork}</section>
+        <section id="empty"><div style="opacity:0">${artwork}</div></section>
+        <style>#grid img{width:168px} #lone img{width:245px}</style>
+        <section id="grid"><div><button>${photo}</button><button>${photo}</button></div></section>
+        <section id="lone">${photo}</section></main>`);
+    }
     res.writeHead(404).end();
   });
 
@@ -177,6 +187,16 @@ test('layout-check.mjs: tap-size threshold, no-JS hidden/JS-only main, and growi
   // Infinite append-on-scroll page stops with a bounded truncation warning.
   const grow = await runLayout('/grow');
   assert.ok(grow.data.warns.some(x => x.check === 'scroll' && /truncated/i.test(x.msg)), JSON.stringify(grow.data.warns));
+
+  const art = await runLayout('/decorative');
+  const offsets = art.data.warns.filter(x => x.check === 'phone-img-offset').map(x => x.msg).join(' ');
+  assert.match(offsets,/#lone/);
+  assert.doesNotMatch(offsets,/#grid/);
+  for (const check of ['bare-block','empty-area']) {
+    const messages = art.data.warns.filter(x => x.check === check).map(x => x.msg).join(' ');
+    assert.match(messages,/#empty/);
+    assert.doesNotMatch(messages,/#painted/);
+  }
 });
 
 test('studio-qa.mjs: fixed-chrome height union, overlay detection, small chrome targets, and reduced-motion hidden ancestor', async (t) => {

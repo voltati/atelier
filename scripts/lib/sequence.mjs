@@ -63,7 +63,7 @@ const idleProof = new WeakMap();
 export async function sheet(browser, dir, file, rows, columns, scale, continuations = false, inspect) {
   const items = rows.map((row,index) => {
     const mime = row.file.endsWith('.jpg') ? 'jpeg' : 'png';
-    return { label:row.label, mono:!!row.mono, fold:row.viewportHeight, width:Math.max(1,Math.round(row.width * scale)),
+    return { label:row.label, mono:!!row.mono, soft:!!row.soft, fold:row.viewportHeight, width:Math.max(1,Math.round(row.width * scale)),
       src:'https://evidence.invalid/'+encodeURIComponent(join(dir,row.file))+'?v='+statSync(join(dir,row.file),{bigint:true}).mtimeNs+'.'+mime };
   });
   const cached=idleProof.get(browser);
@@ -95,7 +95,7 @@ export async function sheet(browser, dir, file, rows, columns, scale, continuati
         title.textContent=item.label;
         image.src=item.src;
         image.width=item.width;
-        image.style.cssText=item.mono?'filter:grayscale(1)':'';
+        image.style.filter=item.soft?'grayscale(1) blur(1.8px)':item.mono?'grayscale(1)':'';
         const crop=document.createElement('div');
         crop.style.overflow='hidden';
         crop.append(image);

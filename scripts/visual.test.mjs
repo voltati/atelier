@@ -57,7 +57,7 @@ test('keyboard comparison starts before focus activates a photo preview', async 
   assert.ok(readFileSync(join(dir,'keyboard-artifact-return.png')).length);
 });
 
-test('a detached photo, its mirror and a CSS poster stack are vetoed independently', async t => {
+test('a detached photo, its mirror and a CSS poster stack each prompt review', async t => {
   const browser = await launch();
   t.after(() => browser.close());
   const page = await browser.newPage({viewport:{width:1440,height:900}});
@@ -70,7 +70,8 @@ test('a detached photo, its mirror and a CSS poster stack are vetoed independent
   }
   const image = '<img class="art" src="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22/%3E">';
   const photo = await check(image);
-  assert.match(photo.warnings.join(), /Generic split hero/);
+  assert.match(photo.warnings.join(), /Split opening/);
+  assert.deepEqual(photo.issues, []);
   assert.equal(photo.split.copy, 'left');
   await page.locator('h1').evaluate(el => {
     el.style.width = '500px';
@@ -86,7 +87,7 @@ test('a detached photo, its mirror and a CSS poster stack are vetoed independent
   const stack = await check('<div class="art"><div class="sheet">Stampa</div></div>',
     '.art{width:30%;right:12%;transform:rotate(12deg)}.sheet{height:100%;background:ivory}'+
     '.sheet::before{content:"";position:absolute;inset:0;background:repeating-radial-gradient(red,blue 10px)}');
-  assert.match(stack.warnings.join(), /Generic split hero/);
+  assert.match(stack.warnings.join(), /Split opening/);
   assert.equal((await check('<div class="art" data-hero-media></div>')).split.copy,'left');
   for (const style of ['.art{inset:0;width:100%;height:100%;z-index:-1}', '.art{top:740px}',
     '.art{display:none}', '.art{opacity:0}', '.art{width:110px;height:110px}', 'h1{text-align:center}']) {

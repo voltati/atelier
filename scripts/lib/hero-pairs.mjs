@@ -1,8 +1,36 @@
 // Compare the event in each picture before reading layout diagnostics.
 // A three-way cycle puts every entrant once on each side per screen.
-import { mkdirSync } from 'node:fs';
+import { lstatSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { PNG } from 'pngjs';
 import { sheet } from './sequence.mjs';
+
+export const openingSizes = { phone:[390,844], desktop:[1440,900], short:[320,568] };
+
+// Only the three fixed-size PNGs may cross the boundary from a saved proof.
+// Check dimensions before decoding. Keep original bytes for direct comparison,
+// use decoded pixels for a blind review without the source file's metadata.
+export function readOpening(source, device) {
+  const [width,height] = openingSizes[device];
+  const path = join(source, device+'.png');
+  const stat = lstatSync(path,{throwIfNoEntry:false});
+  if (!stat?.isFile() || stat.size>8_000_000) throw Error('Missing or invalid opening '+path);
+  const bytes = readFileSync(path);
+  if (bytes.length<24 || bytes.readUInt32BE(16)!==width || bytes.readUInt32BE(20)!==height)
+    throw Error('Expected '+width+'×'+height+' opening '+path);
+  return {bytes,pixels:PNG.sync.read(bytes)};
+}
+
+// Two readings of the same pixels. For a blind board the folder names are
+// already shuffled numbers, so neither the key nor any provenance is needed.
+export async function glanceSheet(browser, dir, lineup, root='') {
+  const rows = lineup.flatMap(name => [false,true].flatMap(soft =>
+    Object.entries(openingSizes).map(([device,[w,h]]) => ({
+      file:join(root,name,device+'.png'), width:w*180/h, soft,
+      label:device==='desktop' ? name+' · '+(soft?'soft monochrome':'colour') : device
+    }))));
+  await sheet(browser,dir,'glance.png',rows,6,1);
+}
 
 export function pairOrder(labels) {
   if (labels.length===2) return [[...labels]];

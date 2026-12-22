@@ -1,5 +1,7 @@
 # Verification of the 96 audit findings
 
+This record covers the 2.0.x audit. See the [Atelier 3 trials](atelier-3.md) for RC6 results and the [current release checklist](../CONTRIBUTING.md) for new work.
+
 Reviewed the [audit](../AUDIT.md) against the working tree on 15 December 2026 and consolidated all remediation work (R1–R22) into the standard `node:test` suite under [scripts](../scripts). **All 96 findings are addressed and covered by automated `node:test` suites or measured local fixtures.** The legacy standalone audit harness scripts have been retired and migrated into real CLI, module, and Chromium tests.
 
 - **Fast non-browser suite (`npm run test:fast`)**: runs `fast.test.mjs`, `impeccable.test.mjs`, `ledger.test.mjs`, `publish.test.mjs`, `source-contrast-lint.test.mjs`, `utilities-engine.test.mjs`, and `audit-static.test.mjs`.
@@ -76,7 +78,7 @@ These local baseline observations (comparing revision `8c1449a` against the reme
 
 ## Running verification
 
-Run from the repository root after `npm ci` and `npm run browser`:
+Run from the repository root after [installing the dependencies](../README.md#install), with the Python environment active:
 
 ```bash
 # Fast non-browser suite (no Chromium required)

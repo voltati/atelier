@@ -7,7 +7,7 @@
 //   4. lcp.mjs          (throttled mobile LCP < 2.5 s; warns > 2.0 s)
 //
 // Uses an ephemeral free port by default (no port collisions).
-// Usage: node scripts/core-qa.mjs --dir SITE [--port 0] [--fast]
+// Usage: node scripts/core-qa.mjs --dir SITE [--port 0] [--fast | --draft --proof]
 import { qa } from './lib/limits.mjs';
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { execFile, execFileSync, spawn } from 'node:child_process';
@@ -15,6 +15,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { launch, load } from './lib/pw.mjs';
+import { proof } from './proof.mjs';
 
 const execFileAsync = promisify(execFile);
 const selfPath = realpathSync(fileURLToPath(import.meta.url));
@@ -25,16 +26,19 @@ import {safeControl,visit} from './lib/safe-action.mjs';
 import {validateOptions} from './lib/options.mjs';
 import {localPreview} from './lib/preview.mjs';
 const argv = process.argv.slice(2);
-const parsed = validateOptions(argv,['--dir','--out','--port','--url'],['--fast','--draft','--preview','--skip-look']);
+const parsed = validateOptions(argv,['--dir','--out','--port','--url','--against'],['--fast','--draft','--preview','--skip-look','--proof']);
 const siteDir = resolve(parsed.values['--dir'] || parsed.positionals[0] || '.');
 const outDir = resolve(parsed.values['--out'] || join(siteDir, '.qa', 'qa-latest'));
 const requestedPort = Number(parsed.values['--port'] || '0');
 const externalUrl = parsed.values['--url'] ? localPreview(parsed.values['--url']).href : '';
 const fastOnly = parsed.flags.has('--fast');
 const skipLook = parsed.flags.has('--skip-look');
+const withProof = parsed.flags.has('--proof');
 const isDraft = parsed.flags.has('--draft');
 const preview = parsed.flags.has('--preview');
 if (fastOnly && preview) throw Error('--fast --preview would run zero checks');
+if (withProof && (!isDraft || fastOnly || skipLook)) throw Error('Use --proof with --draft and without --fast or --skip-look');
+if (parsed.values['--against'] && !withProof) throw Error('Use --against with --draft --proof');
 if (!preview && !existsSync(join(siteDir, 'index.html'))) {
   console.error(`no index.html in ${siteDir}`);
   process.exit(1);
@@ -121,15 +125,14 @@ if (preview) {
 }
 
 // Rendered axe-core + assets + fonts + transfer payload + interactive check
-async function runRenderedAudit(url,mobile=false) {
+async function runRenderedAudit(browser,url,mobile=false) {
   const axe = load('axe-core');
-  const b = await launch();
   const auditFails = [];
   const auditWarns = [];
   let transferKB = 0;
   const traffic={encoded:0,decoded:0,cached:0,thirdParty:0};
+  const ctx = await browser.newContext({ serviceWorkers:'block', isMobile:mobile, hasTouch:mobile, viewport: mobile ? {width:390,height:844} : { width: 1440, height: 900 }, reducedMotion: 'reduce' });
   try {
-    const ctx = await b.newContext({ serviceWorkers:'block', isMobile:mobile, hasTouch:mobile, viewport: mobile ? {width:390,height:844} : { width: 1440, height: 900 }, reducedMotion: 'reduce' });
     const p = await ctx.newPage();
     const failedReqs = [];
     const cdp = await ctx.newCDPSession(p);
@@ -254,9 +257,8 @@ async function runRenderedAudit(url,mobile=false) {
         }
       }
     }
-    await ctx.close();
   } finally {
-    await b.close();
+    await ctx.close();
   }
   return { auditFails, auditWarns, transferKB, traffic };
 }
@@ -274,11 +276,16 @@ if (fastOnly) {
 } else {
   const ownedSrv = externalUrl ? null : await startServer(siteDir, requestedPort);
   const baseUrl = externalUrl || `http://127.0.0.1:${ownedSrv.port}/`;
+  let browser;
   try {
+    // Keep cookies and devices isolated. Share the browser process until LCP.
+    browser = await launch();
     // 3. Rendered Playwright layout + axe/assets/interactive (+ optional look PNGs when run standalone)
     const lookDir = join(outDir, 'look');
     const lookP = skipLook
       ? Promise.resolve({ skipped: true })
+      : withProof
+      ? proof(siteDir,{url:baseUrl,out:join(outDir,'proofs'),browser,against:parsed.values['--against']}).catch(error=>({error}))
       : execFileAsync('node', [
           join(scriptsDir, 'look.mjs'), baseUrl, lookDir,
           'd:1440x900:full', 'dhero:1440x900:0', 'm:390x844:full:m', 'mhero:390x844:0:m',
@@ -296,7 +303,7 @@ if (fastOnly) {
     );
     const safeRenderedAudit = async (u, mobile = false) => {
       try {
-        return await runRenderedAudit(u, mobile);
+        return await runRenderedAudit(browser, u, mobile);
       } catch (err) {
         return {
           auditFails: [`Rendered audit error: ${err.message.split('\n')[0]}`],
@@ -314,8 +321,21 @@ if (fastOnly) {
     }));
 
     const [lookRes, lc, axeRes] = await Promise.all([lookP, lcP, axeP]);
+    await browser.close();
+    browser = null;
     if (lookRes.skipped) {
-      rec('lookViewports', 'SKIP', 'delegated to Gate 4 live evidence capture (--skip-look)');
+      rec('lookViewports', 'SKIP', 'separate visual review required (--skip-look)');
+    } else if (withProof) {
+      if (lookRes.error) rec('visualProof','FAIL',lookRes.error.message);
+      else {
+        const devices = Object.entries(lookRes.report.views.live);
+        const errors = devices.flatMap(([device,v]) => v.errors.map(e=>device+' '+e));
+        const notes = [...new Set(devices.flatMap(([,v])=>v.notes))];
+        if (lookRes.report.preservation) notes.unshift(lookRes.report.preservation.summary);
+        rec('visualProof', errors.length?'FAIL':'PASS', [
+          'Captured '+lookRes.dir+' · visual review pending · start with glance.png', ...errors, ...notes
+        ].join('\n  '));
+      }
     } else {
       const lines = lookRes.out.trim().split('\n').filter(Boolean);
       const badLook = lines.filter((l) => !/overflow=0px/.test(l) || /errors:/.test(l));
@@ -343,6 +363,7 @@ if (fastOnly) {
     rec('phoneLcp', lcpOk && lcpMs < qa.lcp ? 'PASS' : 'FAIL', `${lcpOut}${lcpOk && lcpMs >= qa.target && lcpMs < qa.lcp ? ' (above 2000 ms studio target)' : ''}`);
   } finally {
     if (ownedSrv) ownedSrv.srv.kill('SIGTERM');
+    await browser?.close();
   }
 }
 
